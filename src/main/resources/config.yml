@@ -1,0 +1,86 @@
+# ========== 权益系统配置 ==========
+rights:
+  # 是否开启权益自动检测发放（true=开启，false=关闭）
+  # 开启后，玩家进服时会自动检测并发放未领取的权益
+  # 关闭后，玩家进服不会自动发放，但管理员仍可手动操作
+  enabled: false
+  rights-file: "rights.yml"
+  data-file: "rights_data.yml"
+  claimed-file: "rights_claimed.yml"
+
+# ========== 纪念品仓库配置 ==========
+memento:
+  # 允许存入的Lore关键词
+  allowed-lore:
+    - "纪念品"
+    - "上周目"
+    - "通关证明"
+    - "周目纪念"
+    - "§6§l⭐"
+  # 仓库大小（格数，最大54）
+  max-size: 54
+  # GUI标题
+  gui-title: "§8§l纪念品仓库"
+  # 数据存储目录
+  data-folder: "memento"
+  # 是否允许重复存入相同物品
+  allow-duplicate: true
+
+# ========== 语言配置 ==========
+messages:
+  # 通用消息前缀（所有提示消息都会加上此前缀，帮助信息除外）
+  prefix: "§8[§6周目权益§8] "
+
+  # 通用消息
+  no-permission: "§c你没有权限执行此命令！"
+  player-only: "§c此命令只能由玩家执行！"
+  unknown-command: "§c未知命令，使用 /ws help 查看帮助"
+
+  # 纪念品仓库消息
+  memento-full: "§c仓库已满！"
+  memento-stored: "§a已存入纪念品: §f{name}"
+  memento-taken: "§a已取出纪念品: §f{name}"
+  memento-invalid-lore: "§c这个物品不是纪念品，不能存入仓库！"
+  memento-empty-hand: "§c请手持要存入的纪念品！"
+  memento-slot-empty: "§c该位置没有物品！"
+  memento-inventory-full: "§c背包已满！"
+  memento-not-number: "§c编号必须是数字！"
+  memento-opened: "§a已打开玩家 {player} 的纪念品仓库"
+  memento-cleared: "§a已清空玩家 {player} 的纪念品仓库"
+  memento-cleared-target: "§c管理员清空了你的纪念品仓库！"
+
+  # 权益系统消息（管理员看到）
+  rights-added: "§a已为玩家 {player} 添加权益: §6{right}"
+  rights-removed: "§a已移除玩家 {player} 的权益: §6{right}"
+  rights-reset: "§a已重置玩家 {player} 的权益发放状态"
+  rights-given: "§a已为玩家 {player} 发放权益: §6{right}"
+  rights-cleared: "§a已清空玩家 {player} 的所有权益"
+  rights-no-rights: "§c玩家 {player} 没有任何权益"
+  rights-granted: "§a已为玩家 {player} 添加并发放权益: §6{right}"
+
+  # 权益系统消息（玩家看到）
+  rights-removed-target: "§c你失去了权益: §6{right}"
+  rights-cleared-target: "§c管理员清空了你的所有权益！"
+  rights-given-target: "§a管理员为你发放了权益: §6{right}"
+  rights-claimed-on-join: "§a你已获得权益: §6{right}"
+  rights-got-on-join: "§a你获得了新的权益: §6{right}"
+  rights-will-get-on-next-login-or-claim: "§e下次登录时将自动发放，或输入 §6/ws claim §e手动领取"
+  rights-granted-target: "§a你已成功获得了权益并已发放: §6{right}"
+  rights-system-disabled: "§c权益系统当前已关闭，无法领取权益！"
+  rights-no-unclaimed: "§c你没有未领取的权益！"
+  rights-claim-success: "§a成功领取了 {count} 个权益！"
+
+  # 其他消息
+  rights-not-exist: "§c权益编号 {id} 不存在！"
+  rights-not-number: "§c权益编号必须是数字！"
+  rights-available: "§7可用编号: {ids}"
+  rights-list-header: "§6玩家 {player} 的权益:"
+  rights-list-item: "§e  {id}. {name} §7- {status}"
+  rights-list-empty: "§7  无权益"
+  status-claimed: "§a已领取"
+  status-unclaimed: "§e未领取"
+  rights-player-offline: "§c玩家 {player} 不在线，无法立即发放！"
+  rights-add-hint: "§e可以使用 /ws rights add 添加，下次登录自动发放"
+
+  # 管理员命令消息
+  admin-reloaded: "§a插件已重载！"

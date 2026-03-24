@@ -1,0 +1,14 @@
+# ========== 权益配置 ==========
+1:
+  name: "氪金镐"
+  commands:
+    - "give {player} minecraft:diamond_pickaxe 1"
+    - "msg {player} §a恭喜获得氪金镐！"
+    - "broadcast §6§l{player} §e获得了氪金镐！"
+
+2:
+  name: "氪金鱼竿"
+  commands:
+    - "give {player} minecraft:fishing_rod 1"
+    - "msg {player} §a恭喜获得氪金鱼竿！"
+    - "broadcast §6§l{player} §e获得了氪金鱼竿！"

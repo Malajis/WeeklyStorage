@@ -1,0 +1,17 @@
+name: WeeklyStorage
+version: 1.0
+main: me.malajis.WeeklyStorage.Main
+api-version: 1.13
+author: Malajis
+description: 周目仓库 - 权益发放与纪念品存储系统
+
+commands:
+  ws:
+    description: 周目仓库主命令
+    usage: /ws [store|take|rights|reload]
+    aliases: [weeklystorage]
+
+permissions:
+  ws.admin:
+    description: 管理员权限
+    default: op
