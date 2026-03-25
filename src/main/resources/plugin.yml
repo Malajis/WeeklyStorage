@@ -3,12 +3,12 @@ version: 1.0
 main: me.malajis.WeeklyStorage.Main
 api-version: 1.13
 author: Malajis
-description: 周目仓库 - 权益发放与纪念品存储系统
+description: 周目仓库 - 纪念品存储与权益系统
 
 commands:
   ws:
     description: 周目仓库主命令
-    usage: /ws [store|take|rights|reload]
+    usage: /ws [store|myrights|claim|open|clear|rights|reload|help]
     aliases: [weeklystorage]
 
 permissions:

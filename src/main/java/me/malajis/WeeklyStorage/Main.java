@@ -17,40 +17,74 @@ import java.util.*;
 
 /**
  * WeeklyStorage 主类
- * 功能：纪念品仓库 + 权益系统
+ * <p>
+ * 功能说明：
+ * 1. 纪念品仓库 - 玩家可以存入/取出带有特定Lore或指定材质的纪念品
+ * 2. 权益系统 - 管理玩家购买的氪金权益，支持自动发放和手动领取
+ * </p>
  */
 public class Main extends JavaPlugin implements Listener {
 
     // ============================================================
     // 权益系统数据
     // ============================================================
-    private Map<String, List<Integer>> playerRights = new HashMap<>();      // 玩家拥有的权益编号
-    private Map<String, List<Integer>> claimedRights = new HashMap<>();     // 已发放的权益编号
-    private Map<Integer, RightConfig> rightConfigs = new HashMap<>();       // 权益配置
-    private boolean rightsEnabled;                                          // 权益系统开关（仅控制自动发放）
+
+    /** 玩家拥有的权益编号列表 (玩家名 -> 权益编号列表) */
+    private Map<String, List<Integer>> playerRights = new HashMap<>();
+
+    /** 玩家已发放的权益编号列表 (玩家名 -> 已发放编号列表) */
+    private Map<String, List<Integer>> claimedRights = new HashMap<>();
+
+    /** 权益配置 (编号 -> 权益配置) */
+    private Map<Integer, RightConfig> rightConfigs = new HashMap<>();
+
+    /** 权益系统开关（仅控制自动发放，管理员仍可手动操作） */
+    private boolean rightsEnabled;
 
     // ============================================================
     // 纪念品仓库数据
     // ============================================================
-    private Map<String, MementoStorage> playerMementos = new HashMap<>();   // 玩家纪念品仓库
-    private List<String> allowedLore = new ArrayList<>();                   // 允许存入的Lore关键词
-    private int maxMementoSize;                                             // 仓库最大容量
-    private String guiTitle;                                                // GUI标题
-    private String mementoFolder;                                           // 数据存储目录
-    private boolean allowDuplicate;                                         // 是否允许重复存入
-    private String storeMessage;                                            // 存入提示消息
-    private String takeMessage;                                             // 取出提示消息
+
+    /** 玩家纪念品仓库数据 (玩家名 -> 仓库存储对象) */
+    private Map<String, MementoStorage> playerMementos = new HashMap<>();
+
+    /** 允许存入的Lore关键词列表 */
+    private List<String> allowedLore = new ArrayList<>();
+
+    /** 仓库最大容量（格数） */
+    private int maxMementoSize;
+
+    /** GUI标题 */
+    private String guiTitle;
+
+    /** 数据存储目录名 */
+    private String mementoFolder;
+
+    /** 是否允许重复存入相同物品 */
+    private boolean allowDuplicate;
+
+    /** 存入提示消息模板 */
+    private String storeMessage;
+
+    /** 取出提示消息模板 */
+    private String takeMessage;
+
+    /** 纪念品仓库GUI实例 */
+    private MementoGUI mementoGUI;
 
     // ============================================================
     // 配置文件路径
     // ============================================================
-    private String rightsFile;          // 权益配置文件
-    private String rightsDataFile;      // 玩家权益数据文件
-    private String rightsClaimedFile;   // 已发放记录文件
+
+    private String rightsFile;
+    private String rightsDataFile;
+    private String rightsClaimedFile;
 
     // ============================================================
     // 语言配置
     // ============================================================
+
+    /** 所有可配置的消息文本 */
     private Map<String, String> messages = new HashMap<>();
 
     // ============================================================
@@ -59,37 +93,11 @@ public class Main extends JavaPlugin implements Listener {
 
     @Override
     public void onEnable() {
-        // 创建数据文件夹
-        getDataFolder().mkdirs();
-
-        // 保存默认配置文件
-        saveDefaultConfig();
-        saveResource("rights.yml", false);
-
-        // 加载配置
-        loadConfig();
-        loadMessages();
-
-        // 加载权益数据（无论开关状态都加载，管理员需要查看）
-        loadRightsConfig();
-        loadRightsData();
-        loadClaimedData();
-
-        // 加载纪念品仓库
-        loadAllMementos();
-
-        // 注册事件和命令
-        getServer().getPluginManager().registerEvents(this, this);
-        getCommand("ws").setExecutor(new CommandHandler(this));
-        getCommand("ws").setTabCompleter(new CommandTabCompleter());
-
-        // 启动日志
-        getLogger().info("=== WeeklyStorage 插件已启用 ===");
-        getLogger().info("已加载权益配置: " + rightConfigs.size() + " 个");
-        getLogger().info("已加载玩家权益: " + playerRights.size() + " 人");
-        getLogger().info("已加载已发放记录: " + claimedRights.size() + " 人");
-        getLogger().info("已加载纪念品仓库: " + playerMementos.size() + " 人");
-        getLogger().info("权益自动发放: " + (rightsEnabled ? "§a已启用" : "§c已关闭"));
+        initializeDataFolders();
+        loadConfigurations();
+        loadData();
+        registerComponents();
+        logStartupInfo();
     }
 
     @Override
@@ -101,12 +109,54 @@ public class Main extends JavaPlugin implements Listener {
     }
 
     // ============================================================
+    // 初始化与加载
+    // ============================================================
+
+    /** 创建数据文件夹并保存默认配置 */
+    private void initializeDataFolders() {
+        getDataFolder().mkdirs();
+        saveDefaultConfig();
+        saveResource("rights.yml", false);
+    }
+
+    /** 加载所有配置 */
+    private void loadConfigurations() {
+        loadConfig();
+        loadMessages();
+    }
+
+    /** 加载所有数据 */
+    private void loadData() {
+        loadRightsConfig();
+        loadRightsData();
+        loadClaimedData();
+        loadAllMementos();
+    }
+
+    /** 注册事件和命令处理器 */
+    private void registerComponents() {
+        mementoGUI = new MementoGUI(this);
+        getServer().getPluginManager().registerEvents(mementoGUI, this);
+        getServer().getPluginManager().registerEvents(this, this);
+        getCommand("ws").setExecutor(new CommandHandler(this));
+        getCommand("ws").setTabCompleter(new CommandTabCompleter(this));
+    }
+
+    /** 输出启动信息 */
+    private void logStartupInfo() {
+        getLogger().info("=== WeeklyStorage 插件已启用 ===");
+        getLogger().info("已加载权益配置: " + rightConfigs.size() + " 个");
+        getLogger().info("已加载玩家权益: " + playerRights.size() + " 人");
+        getLogger().info("已加载已发放记录: " + claimedRights.size() + " 人");
+        getLogger().info("已加载纪念品仓库: " + playerMementos.size() + " 人");
+        getLogger().info("权益自动发放: " + (rightsEnabled ? "§a已启用" : "§c已关闭"));
+    }
+
+    // ============================================================
     // 配置加载
     // ============================================================
 
-    /**
-     * 加载主配置文件（不输出日志，由调用方控制）
-     */
+    /** 加载主配置文件 */
     private void loadConfig() {
         reloadConfig();
 
@@ -126,9 +176,7 @@ public class Main extends JavaPlugin implements Listener {
         takeMessage = getConfig().getString("memento.take-message", "§a已取出纪念品: §f{name}");
     }
 
-    /**
-     * 加载语言配置
-     */
+    /** 加载语言配置 */
     private void loadMessages() {
         messages.clear();
         ConfigurationSection msgSection = getConfig().getConfigurationSection("messages");
@@ -141,6 +189,8 @@ public class Main extends JavaPlugin implements Listener {
 
     /**
      * 获取带前缀的消息
+     * @param key 消息键
+     * @return 带前缀的消息文本
      */
     public String getMessage(String key) {
         String prefix = getConfig().getString("messages.prefix", "§7[§6周目仓库§7] ");
@@ -149,19 +199,19 @@ public class Main extends JavaPlugin implements Listener {
     }
 
     /**
-     * 获取不带前缀的消息（用于列表等场景）
+     * 获取不带前缀的消息
+     * @param key 消息键
+     * @return 原始消息文本
      */
     public String getRawMessage(String key) {
         return messages.getOrDefault(key, "§c未知消息: " + key);
     }
 
     // ============================================================
-    // 权益系统 - 数据加载与保存
+    // 权益系统 - 数据持久化
     // ============================================================
 
-    /**
-     * 加载权益配置（rights.yml）
-     */
+    /** 加载权益配置 (rights.yml) */
     private void loadRightsConfig() {
         rightConfigs.clear();
         File file = new File(getDataFolder(), rightsFile);
@@ -181,12 +231,9 @@ public class Main extends JavaPlugin implements Listener {
                 getLogger().warning("无效的权益编号: " + key);
             }
         }
-        // 不在每次加载时输出日志，由调用方控制
     }
 
-    /**
-     * 加载玩家权益数据（rights_data.yml）
-     */
+    /** 加载玩家权益数据 (rights_data.yml) */
     private void loadRightsData() {
         playerRights.clear();
         File file = new File(getDataFolder(), rightsDataFile);
@@ -199,9 +246,7 @@ public class Main extends JavaPlugin implements Listener {
         }
     }
 
-    /**
-     * 加载已发放记录（rights_claimed.yml）
-     */
+    /** 加载已发放记录 (rights_claimed.yml) */
     private void loadClaimedData() {
         claimedRights.clear();
         File file = new File(getDataFolder(), rightsClaimedFile);
@@ -214,9 +259,7 @@ public class Main extends JavaPlugin implements Listener {
         }
     }
 
-    /**
-     * 保存玩家权益数据
-     */
+    /** 保存玩家权益数据 */
     public void saveRightsData() {
         File file = new File(getDataFolder(), rightsDataFile);
         YamlConfiguration config = new YamlConfiguration();
@@ -230,9 +273,7 @@ public class Main extends JavaPlugin implements Listener {
         }
     }
 
-    /**
-     * 保存已发放记录
-     */
+    /** 保存已发放记录 */
     public void saveClaimedData() {
         File file = new File(getDataFolder(), rightsClaimedFile);
         YamlConfiguration config = new YamlConfiguration();
@@ -247,12 +288,10 @@ public class Main extends JavaPlugin implements Listener {
     }
 
     // ============================================================
-    // 纪念品仓库 - 数据加载与保存
+    // 纪念品仓库 - 数据持久化
     // ============================================================
 
-    /**
-     * 加载所有玩家的纪念品仓库
-     */
+    /** 加载所有玩家的纪念品仓库 */
     private void loadAllMementos() {
         playerMementos.clear();
         File folder = new File(getDataFolder(), mementoFolder);
@@ -277,7 +316,6 @@ public class Main extends JavaPlugin implements Listener {
                         ConfigurationSection itemSection = itemsSection.getConfigurationSection(key);
                         if (itemSection == null) continue;
 
-                        // 使用 ItemStack.deserialize 完整恢复物品
                         Map<String, Object> itemData = new HashMap<>();
                         for (String dataKey : itemSection.getKeys(false)) {
                             if (!dataKey.equals("stored_date")) {
@@ -296,9 +334,7 @@ public class Main extends JavaPlugin implements Listener {
         }
     }
 
-    /**
-     * 保存所有玩家的纪念品仓库
-     */
+    /** 保存所有玩家的纪念品仓库 */
     public void saveAllMementos() {
         File folder = new File(getDataFolder(), mementoFolder);
         if (!folder.exists()) folder.mkdirs();
@@ -312,7 +348,6 @@ public class Main extends JavaPlugin implements Listener {
             for (int slot = 1; slot <= maxMementoSize; slot++) {
                 ItemStack item = storage.getItem(slot);
                 if (item != null && item.getType() != Material.AIR) {
-                    // 使用 ItemStack.serialize() 完整保存物品数据
                     Map<String, Object> serialized = item.serialize();
                     for (Map.Entry<String, Object> dataEntry : serialized.entrySet()) {
                         config.set("items." + slot + "." + dataEntry.getKey(), dataEntry.getValue());
@@ -331,13 +366,20 @@ public class Main extends JavaPlugin implements Listener {
 
     /**
      * 获取玩家的纪念品仓库
+     * @param playerName 玩家名
+     * @return 仓库存储对象
      */
     public MementoStorage getMementoStorage(String playerName) {
         return playerMementos.computeIfAbsent(playerName, k -> new MementoStorage());
     }
 
+    /** 获取 MementoGUI 实例 */
+    public MementoGUI getMementoGUI() {
+        return mementoGUI;
+    }
+
     // ============================================================
-    // 纪念品仓库 - Getter 方法
+    // Getter 方法
     // ============================================================
 
     public List<String> getAllowedLore() { return allowedLore; }
@@ -354,6 +396,7 @@ public class Main extends JavaPlugin implements Listener {
 
     /**
      * 玩家进服时自动检测并发放未领取的权益（仅当系统开启时）
+     * @param player 玩家对象
      */
     public void checkAndClaimRights(Player player) {
         if (!rightsEnabled) return;
@@ -398,7 +441,9 @@ public class Main extends JavaPlugin implements Listener {
     }
 
     /**
-     * 立即发放权益并标记为已领取（用于 grant 命令）
+     * 添加权益并立即发放（用于 grant 命令）
+     * @param playerName 玩家名
+     * @param rightId 权益编号
      */
     public void grantRight(String playerName, int rightId) {
         // 1. 添加到权益库
@@ -434,6 +479,8 @@ public class Main extends JavaPlugin implements Listener {
 
     /**
      * 添加权益（未领取状态），用于 add 命令
+     * @param playerName 玩家名
+     * @param rightId 权益编号
      */
     public void addRight(String playerName, int rightId) {
         playerRights.compute(playerName, (k, v) -> {
@@ -454,6 +501,8 @@ public class Main extends JavaPlugin implements Listener {
 
     /**
      * 标记权益为已领取
+     * @param playerName 玩家名
+     * @param rightId 权益编号
      */
     public void markRightAsClaimed(String playerName, int rightId) {
         claimedRights.compute(playerName, (k, v) -> {
@@ -468,6 +517,8 @@ public class Main extends JavaPlugin implements Listener {
 
     /**
      * 移除单个权益
+     * @param playerName 玩家名
+     * @param rightId 权益编号
      */
     public void removeRight(String playerName, int rightId) {
         playerRights.computeIfPresent(playerName, (k, rights) -> {
@@ -484,6 +535,7 @@ public class Main extends JavaPlugin implements Listener {
 
     /**
      * 移除玩家所有权益
+     * @param playerName 玩家名
      */
     public void removeAllRights(String playerName) {
         playerRights.remove(playerName);
@@ -492,6 +544,7 @@ public class Main extends JavaPlugin implements Listener {
 
     /**
      * 重置玩家权益发放状态（允许重新领取）
+     * @param playerName 玩家名
      */
     public void resetPlayerClaimed(String playerName) {
         claimedRights.remove(playerName);
@@ -500,6 +553,8 @@ public class Main extends JavaPlugin implements Listener {
 
     /**
      * 获取玩家拥有的权益列表
+     * @param playerName 玩家名
+     * @return 权益编号列表
      */
     public List<Integer> getPlayerRights(String playerName) {
         return playerRights.getOrDefault(playerName, new ArrayList<>());
@@ -507,6 +562,8 @@ public class Main extends JavaPlugin implements Listener {
 
     /**
      * 获取玩家已领取的权益列表
+     * @param playerName 玩家名
+     * @return 已领取编号列表
      */
     public List<Integer> getPlayerClaimed(String playerName) {
         return claimedRights.getOrDefault(playerName, new ArrayList<>());
@@ -514,22 +571,20 @@ public class Main extends JavaPlugin implements Listener {
 
     /**
      * 获取权益名称
+     * @param id 权益编号
+     * @return 权益名称
      */
     public String getRightName(int id) {
         RightConfig config = rightConfigs.get(id);
         return config != null ? config.getName() : "未知权益";
     }
 
-    /**
-     * 获取所有权益配置
-     */
+    /** 获取所有权益配置 */
     public Map<Integer, RightConfig> getRightConfigs() {
         return rightConfigs;
     }
 
-    /**
-     * 重载所有配置
-     */
+    /** 重载所有配置 */
     public void reloadAll() {
         reloadConfig();
         loadConfig();
@@ -539,7 +594,10 @@ public class Main extends JavaPlugin implements Listener {
         loadClaimedData();
         loadAllMementos();
 
-        // 统一输出重载结果，避免重复
+        if (mementoGUI != null) {
+            mementoGUI.reloadAllowedMaterials();
+        }
+
         getLogger().info("所有配置已重载");
         getLogger().info("已加载权益配置: " + rightConfigs.size() + " 个");
         getLogger().info("权益自动发放: " + (rightsEnabled ? "§a已启用" : "§c已关闭"));
@@ -561,6 +619,7 @@ public class Main extends JavaPlugin implements Listener {
 
     /**
      * 权益配置类
+     * 存储单个权益的编号、名称和执行命令
      */
     public static class RightConfig {
         private final int id;
@@ -580,6 +639,7 @@ public class Main extends JavaPlugin implements Listener {
 
     /**
      * 纪念品仓库存储类
+     * 管理单个玩家的仓库数据（物品槽位和存入时间）
      */
     public static class MementoStorage {
         private final Map<Integer, ItemStack> items = new HashMap<>();

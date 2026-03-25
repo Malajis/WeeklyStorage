@@ -13,6 +13,14 @@ memento:
   # 允许存入的Lore关键词
   allowed-lore:
     - "纪念品"
+    - "◆"
+    - "抽奖"
+    - "捕获"
+  # 允许存入的材质列表（物品类型，如 DRAGON_EGG）
+  allowed-materials:
+    - "DRAGON_EGG"
+    - "DRAGON_HEAD"
+    - "PLAYER_HEAD"
   # 仓库大小（格数，最大54）
   max-size: 54
   # GUI标题
