@@ -1,14 +1,94 @@
 # ========== 权益配置 ==========
-1:
-  name: "氪金镐"
-  commands:
-    - "give {player} minecraft:diamond_pickaxe 1"
-    - "msg {player} §a恭喜获得氪金镐！"
-    - "broadcast §6§l{player} §e获得了氪金镐！"
+# 格式: 权益名称:
+#   items: 物品列表
+#   commands: 命令列表（可选）
 
-2:
-  name: "氪金鱼竿"
-  commands:
-    - "give {player} minecraft:fishing_rod 1"
-    - "msg {player} §a恭喜获得氪金鱼竿！"
-    - "broadcast §6§l{player} §e获得了氪金鱼竿！"
+神级氪金镐:
+  items:
+    - v: 3465
+      type: NETHERITE_PICKAXE
+      meta:
+        ==: ItemMeta
+        meta-type: UNSPECIFIC
+        display-name: '{"text":"§c§l✧ §6神级·氪金镐"}'
+        lore:
+          - '{"text":"§3拾取后自动绑定"}'
+        enchants:
+          DIG_SPEED: 10
+          LOOT_BONUS_BLOCKS: 7
+        Unbreakable: true
+  commands: []
+合金矿工镐:
+  items:
+    - v: 3465
+      type: NETHERITE_PICKAXE
+      meta:
+        ==: ItemMeta
+        meta-type: UNSPECIFIC
+        display-name: '{"text":"§c§l✧ §6合金矿工镐"}'
+        lore:
+          - '{"text":"§3拾取后自动绑定"}'
+        enchants:
+          DIG_SPEED: 9
+          SILK_TOUCH: 1
+        Unbreakable: true
+  commands: []
+神奇的鞘翅:
+  items:
+    - v: 3465
+      type: ELYTRA
+      meta:
+        ==: ItemMeta
+        meta-type: UNSPECIFIC
+        display-name: '{"text":"§a§l✧ §3神奇的鞘翅"}'
+        lore:
+          - '{"text":"§3拾取后自动绑定"}'
+        enchants:
+          PROTECTION_ENVIRONMENTAL: 5
+        Unbreakable: true
+  commands: []
+神级氪金斧:
+  items:
+    - v: 3465
+      type: NETHERITE_AXE
+      meta:
+        ==: ItemMeta
+        meta-type: UNSPECIFIC
+        display-name: '{"text":"§c§l✧ §6神级·氪金斧"}'
+        lore:
+          - '{"text":"§3拾取后自动绑定"}'
+        enchants:
+          DIG_SPEED: 10
+          LOOT_BONUS_BLOCKS: 7
+        Unbreakable: true
+  commands: []
+神奇的鱼竿:
+  items:
+    - v: 3465
+      type: FISHING_ROD
+      meta:
+        ==: ItemMeta
+        meta-type: UNSPECIFIC
+        display-name: '{"text":"§e§l✧ §3神奇的鱼竿"}'
+        lore:
+          - '{"text":"§3拾取后自动绑定"}'
+        enchants:
+          LUCK: 7
+          LURE: 5
+        Unbreakable: true
+  commands: []
+特级氪金铲:
+  items:
+    - v: 3465
+      type: NETHERITE_SHOVEL
+      meta:
+        ==: ItemMeta
+        meta-type: UNSPECIFIC
+        display-name: '{"text":"§e§l✧ §6特级·氪金铲"}'
+        lore:
+          - '{"text":"§3拾取后自动绑定"}'
+        enchants:
+          DIG_SPEED: 9
+          LOOT_BONUS_BLOCKS: 7
+        Unbreakable: true
+  commands: []

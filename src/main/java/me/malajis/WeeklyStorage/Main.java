@@ -9,7 +9,9 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.enchantments.Enchantment;
 
 import java.io.File;
 import java.text.SimpleDateFormat;
@@ -29,14 +31,14 @@ public class Main extends JavaPlugin implements Listener {
     // 权益系统数据
     // ============================================================
 
-    /** 玩家拥有的权益编号列表 (玩家名 -> 权益编号列表) */
-    private Map<String, List<Integer>> playerRights = new HashMap<>();
+    /** 玩家拥有的权益列表 (玩家名 -> 权益名称列表) */
+    private Map<String, List<String>> playerRights = new HashMap<>();
 
-    /** 玩家已发放的权益编号列表 (玩家名 -> 已发放编号列表) */
-    private Map<String, List<Integer>> claimedRights = new HashMap<>();
+    /** 玩家已发放的权益列表 (玩家名 -> 已发放名称列表) */
+    private Map<String, List<String>> claimedRights = new HashMap<>();
 
-    /** 权益配置 (编号 -> 权益配置) */
-    private Map<Integer, RightConfig> rightConfigs = new HashMap<>();
+    /** 权益配置 (权益名称 -> 权益配置) */
+    private Map<String, RightConfig> rightConfigs = new HashMap<>();
 
     /** 权益系统开关（仅控制自动发放，管理员仍可手动操作） */
     private boolean rightsEnabled;
@@ -51,6 +53,9 @@ public class Main extends JavaPlugin implements Listener {
     /** 允许存入的Lore关键词列表 */
     private List<String> allowedLore = new ArrayList<>();
 
+    /** 允许存入的材质列表 */
+    private List<String> allowedMaterials = new ArrayList<>();
+
     /** 仓库最大容量（格数） */
     private int maxMementoSize;
 
@@ -62,12 +67,6 @@ public class Main extends JavaPlugin implements Listener {
 
     /** 是否允许重复存入相同物品 */
     private boolean allowDuplicate;
-
-    /** 存入提示消息模板 */
-    private String storeMessage;
-
-    /** 取出提示消息模板 */
-    private String takeMessage;
 
     /** 纪念品仓库GUI实例 */
     private MementoGUI mementoGUI;
@@ -168,12 +167,11 @@ public class Main extends JavaPlugin implements Listener {
 
         // 纪念品仓库配置
         allowedLore = getConfig().getStringList("memento.allowed-lore");
+        allowedMaterials = getConfig().getStringList("memento.allowed-materials");
         maxMementoSize = Math.min(getConfig().getInt("memento.max-size", 54), 54);
         guiTitle = getConfig().getString("memento.gui-title", "§6§l纪念品仓库");
         mementoFolder = getConfig().getString("memento.data-folder", "memento");
         allowDuplicate = getConfig().getBoolean("memento.allow-duplicate", true);
-        storeMessage = getConfig().getString("memento.store-message", "§a已存入纪念品: §f{name}");
-        takeMessage = getConfig().getString("memento.take-message", "§a已取出纪念品: §f{name}");
     }
 
     /** 加载语言配置 */
@@ -212,7 +210,8 @@ public class Main extends JavaPlugin implements Listener {
     // ============================================================
 
     /** 加载权益配置 (rights.yml) */
-    private void loadRightsConfig() {
+    /** 加载权益配置 (rights.yml) */
+    public void loadRightsConfig() {
         rightConfigs.clear();
         File file = new File(getDataFolder(), rightsFile);
         if (!file.exists()) {
@@ -221,16 +220,35 @@ public class Main extends JavaPlugin implements Listener {
         }
 
         YamlConfiguration config = YamlConfiguration.loadConfiguration(file);
-        for (String key : config.getKeys(false)) {
+        for (String name : config.getKeys(false)) {
             try {
-                int id = Integer.parseInt(key);
-                String name = config.getString(key + ".name", "权益" + id);
-                List<String> commands = config.getStringList(key + ".commands");
-                rightConfigs.put(id, new RightConfig(id, name, commands));
-            } catch (NumberFormatException e) {
-                getLogger().warning("无效的权益编号: " + key);
+                List<ItemStack> items = new ArrayList<>();
+                List<Map<?, ?>> itemList = config.getMapList(name + ".items");
+
+                for (Map<?, ?> itemMap : itemList) {
+                    try {
+                        // 直接使用 ItemStack.deserialize
+                        Map<String, Object> itemData = new HashMap<>();
+                        for (Map.Entry<?, ?> entry : itemMap.entrySet()) {
+                            if (entry.getKey() != null) {
+                                itemData.put(entry.getKey().toString(), entry.getValue());
+                            }
+                        }
+                        ItemStack item = ItemStack.deserialize(itemData);
+                        items.add(item);
+                    } catch (Exception e) {
+                        getLogger().warning("加载物品失败: " + e.getMessage() + "，跳过此物品");
+                    }
+                }
+
+                List<String> commands = config.getStringList(name + ".commands");
+                rightConfigs.put(name, new RightConfig(name, items, commands));
+                getLogger().info("成功加载权益: " + name);
+            } catch (Exception e) {
+                getLogger().warning("加载权益配置失败: " + name + " - " + e.getMessage());
             }
         }
+        getLogger().info("加载了 " + rightConfigs.size() + " 个权益配置");
     }
 
     /** 加载玩家权益数据 (rights_data.yml) */
@@ -241,7 +259,7 @@ public class Main extends JavaPlugin implements Listener {
 
         YamlConfiguration config = YamlConfiguration.loadConfiguration(file);
         for (String playerName : config.getKeys(false)) {
-            List<Integer> rights = config.getIntegerList(playerName);
+            List<String> rights = config.getStringList(playerName);
             playerRights.put(playerName, rights);
         }
     }
@@ -254,7 +272,7 @@ public class Main extends JavaPlugin implements Listener {
 
         YamlConfiguration config = YamlConfiguration.loadConfiguration(file);
         for (String playerName : config.getKeys(false)) {
-            List<Integer> claimed = config.getIntegerList(playerName);
+            List<String> claimed = config.getStringList(playerName);
             claimedRights.put(playerName, claimed);
         }
     }
@@ -263,7 +281,7 @@ public class Main extends JavaPlugin implements Listener {
     public void saveRightsData() {
         File file = new File(getDataFolder(), rightsDataFile);
         YamlConfiguration config = new YamlConfiguration();
-        for (Map.Entry<String, List<Integer>> entry : playerRights.entrySet()) {
+        for (Map.Entry<String, List<String>> entry : playerRights.entrySet()) {
             config.set(entry.getKey(), entry.getValue());
         }
         try {
@@ -277,7 +295,7 @@ public class Main extends JavaPlugin implements Listener {
     public void saveClaimedData() {
         File file = new File(getDataFolder(), rightsClaimedFile);
         YamlConfiguration config = new YamlConfiguration();
-        for (Map.Entry<String, List<Integer>> entry : claimedRights.entrySet()) {
+        for (Map.Entry<String, List<String>> entry : claimedRights.entrySet()) {
             config.set(entry.getKey(), entry.getValue());
         }
         try {
@@ -383,10 +401,9 @@ public class Main extends JavaPlugin implements Listener {
     // ============================================================
 
     public List<String> getAllowedLore() { return allowedLore; }
+    public List<String> getAllowedMaterials() { return allowedMaterials; }
     public int getMaxMementoSize() { return maxMementoSize; }
     public String getGuiTitle() { return guiTitle; }
-    public String getStoreMessage() { return storeMessage; }
-    public String getTakeMessage() { return takeMessage; }
     public boolean isAllowDuplicate() { return allowDuplicate; }
     public boolean isRightsEnabled() { return rightsEnabled; }
 
@@ -402,38 +419,41 @@ public class Main extends JavaPlugin implements Listener {
         if (!rightsEnabled) return;
 
         String playerName = player.getName();
-        List<Integer> owned = playerRights.getOrDefault(playerName, new ArrayList<>());
-        List<Integer> claimed = claimedRights.getOrDefault(playerName, new ArrayList<>());
+        List<String> owned = playerRights.getOrDefault(playerName, new ArrayList<>());
+        List<String> claimed = claimedRights.getOrDefault(playerName, new ArrayList<>());
 
         // 找出未领取的权益
-        List<Integer> toClaim = new ArrayList<>();
-        for (int id : owned) {
-            if (!claimed.contains(id)) {
-                toClaim.add(id);
+        List<String> toClaim = new ArrayList<>();
+        for (String name : owned) {
+            if (!claimed.contains(name)) {
+                toClaim.add(name);
             }
         }
 
         if (toClaim.isEmpty()) return;
 
         // 发放权益
-        for (int id : toClaim) {
-            RightConfig config = rightConfigs.get(id);
+        for (String name : toClaim) {
+            RightConfig config = rightConfigs.get(name);
             if (config != null) {
+                // 发放物品
+                for (ItemStack item : config.getItems()) {
+                    ItemStack toGive = item.clone();
+                    addItemToInventory(player, toGive);
+                }
+                // 执行命令
                 for (String cmd : config.getCommands()) {
                     String command = cmd.replace("{player}", playerName);
                     Bukkit.dispatchCommand(Bukkit.getConsoleSender(), command);
                     getLogger().info("执行权益命令: " + command);
                 }
-                Player target = Bukkit.getPlayerExact(playerName);
-                if (target != null && target.isOnline()) {
-                    target.sendMessage(getMessage("rights-claimed-on-join").replace("{right}", config.getName()));
-                }
+                player.sendMessage(getMessage("rights-claimed-on-join").replace("{right}", name));
             }
         }
 
         // 更新已发放记录
         claimedRights.merge(playerName, toClaim, (oldList, newList) -> {
-            List<Integer> merged = new ArrayList<>(oldList);
+            List<String> merged = new ArrayList<>(oldList);
             merged.addAll(newList);
             return merged;
         });
@@ -443,14 +463,14 @@ public class Main extends JavaPlugin implements Listener {
     /**
      * 添加权益并立即发放（用于 grant 命令）
      * @param playerName 玩家名
-     * @param rightId 权益编号
+     * @param rightName 权益名称
      */
-    public void grantRight(String playerName, int rightId) {
+    public void grantRight(String playerName, String rightName) {
         // 1. 添加到权益库
         playerRights.compute(playerName, (k, v) -> {
-            List<Integer> rights = v != null ? v : new ArrayList<>();
-            if (!rights.contains(rightId)) {
-                rights.add(rightId);
+            List<String> rights = v != null ? v : new ArrayList<>();
+            if (!rights.contains(rightName)) {
+                rights.add(rightName);
             }
             return rights;
         });
@@ -458,21 +478,27 @@ public class Main extends JavaPlugin implements Listener {
 
         // 2. 标记为已领取
         claimedRights.compute(playerName, (k, v) -> {
-            List<Integer> claimed = v != null ? v : new ArrayList<>();
-            if (!claimed.contains(rightId)) {
-                claimed.add(rightId);
+            List<String> claimed = v != null ? v : new ArrayList<>();
+            if (!claimed.contains(rightName)) {
+                claimed.add(rightName);
             }
             return claimed;
         });
         saveClaimedData();
 
-        // 3. 立即发放权益物品
-        RightConfig config = rightConfigs.get(rightId);
+        // 3. 立即发放权益
+        RightConfig config = rightConfigs.get(rightName);
         if (config != null) {
+            for (ItemStack item : config.getItems()) {
+                ItemStack toGive = item.clone();
+                Player target = Bukkit.getPlayerExact(playerName);
+                if (target != null && target.isOnline()) {
+                    addItemToInventory(target, toGive);
+                }
+            }
             for (String cmd : config.getCommands()) {
                 String command = cmd.replace("{player}", playerName);
                 Bukkit.dispatchCommand(Bukkit.getConsoleSender(), command);
-                getLogger().info("执行权益命令: " + command);
             }
         }
     }
@@ -480,13 +506,13 @@ public class Main extends JavaPlugin implements Listener {
     /**
      * 添加权益（未领取状态），用于 add 命令
      * @param playerName 玩家名
-     * @param rightId 权益编号
+     * @param rightName 权益名称
      */
-    public void addRight(String playerName, int rightId) {
+    public void addRight(String playerName, String rightName) {
         playerRights.compute(playerName, (k, v) -> {
-            List<Integer> rights = v != null ? v : new ArrayList<>();
-            if (!rights.contains(rightId)) {
-                rights.add(rightId);
+            List<String> rights = v != null ? v : new ArrayList<>();
+            if (!rights.contains(rightName)) {
+                rights.add(rightName);
             }
             return rights;
         });
@@ -494,7 +520,7 @@ public class Main extends JavaPlugin implements Listener {
 
         Player player = Bukkit.getPlayerExact(playerName);
         if (player != null && player.isOnline()) {
-            player.sendMessage(getMessage("rights-got-on-join").replace("{right}", getRightName(rightId)));
+            player.sendMessage(getMessage("rights-got-on-join").replace("{right}", rightName));
             player.sendMessage(getMessage("rights-will-get-on-next-login-or-claim"));
         }
     }
@@ -502,13 +528,13 @@ public class Main extends JavaPlugin implements Listener {
     /**
      * 标记权益为已领取
      * @param playerName 玩家名
-     * @param rightId 权益编号
+     * @param rightName 权益名称
      */
-    public void markRightAsClaimed(String playerName, int rightId) {
+    public void markRightAsClaimed(String playerName, String rightName) {
         claimedRights.compute(playerName, (k, v) -> {
-            List<Integer> claimed = v != null ? v : new ArrayList<>();
-            if (!claimed.contains(rightId)) {
-                claimed.add(rightId);
+            List<String> claimed = v != null ? v : new ArrayList<>();
+            if (!claimed.contains(rightName)) {
+                claimed.add(rightName);
             }
             return claimed;
         });
@@ -518,18 +544,18 @@ public class Main extends JavaPlugin implements Listener {
     /**
      * 移除单个权益
      * @param playerName 玩家名
-     * @param rightId 权益编号
+     * @param rightName 权益名称
      */
-    public void removeRight(String playerName, int rightId) {
+    public void removeRight(String playerName, String rightName) {
         playerRights.computeIfPresent(playerName, (k, rights) -> {
-            rights.remove(Integer.valueOf(rightId));
+            rights.remove(rightName);
             return rights.isEmpty() ? null : rights;
         });
         saveRightsData();
 
         Player player = Bukkit.getPlayerExact(playerName);
         if (player != null && player.isOnline()) {
-            player.sendMessage(getMessage("rights-removed-target").replace("{right}", getRightName(rightId)));
+            player.sendMessage(getMessage("rights-removed-target").replace("{right}", rightName));
         }
     }
 
@@ -554,33 +580,33 @@ public class Main extends JavaPlugin implements Listener {
     /**
      * 获取玩家拥有的权益列表
      * @param playerName 玩家名
-     * @return 权益编号列表
+     * @return 权益名称列表
      */
-    public List<Integer> getPlayerRights(String playerName) {
+    public List<String> getPlayerRights(String playerName) {
         return playerRights.getOrDefault(playerName, new ArrayList<>());
     }
 
     /**
      * 获取玩家已领取的权益列表
      * @param playerName 玩家名
-     * @return 已领取编号列表
+     * @return 已领取名称列表
      */
-    public List<Integer> getPlayerClaimed(String playerName) {
+    public List<String> getPlayerClaimed(String playerName) {
         return claimedRights.getOrDefault(playerName, new ArrayList<>());
     }
 
     /**
-     * 获取权益名称
-     * @param id 权益编号
-     * @return 权益名称
+     * 获取权益名称（用于检查是否存在）
+     * @param name 权益名称
+     * @return 权益名称或"未知权益"
      */
-    public String getRightName(int id) {
-        RightConfig config = rightConfigs.get(id);
-        return config != null ? config.getName() : "未知权益";
+    public String getRightName(String name) {
+        RightConfig config = rightConfigs.get(name);
+        return config != null ? name : "未知权益";
     }
 
     /** 获取所有权益配置 */
-    public Map<Integer, RightConfig> getRightConfigs() {
+    public Map<String, RightConfig> getRightConfigs() {
         return rightConfigs;
     }
 
@@ -603,6 +629,22 @@ public class Main extends JavaPlugin implements Listener {
         getLogger().info("权益自动发放: " + (rightsEnabled ? "§a已启用" : "§c已关闭"));
     }
 
+    /**
+     * 添加物品到玩家背包（背包满则掉落）
+     * @param player 玩家
+     * @param item 物品
+     */
+    private void addItemToInventory(Player player, ItemStack item) {
+        if (item == null || item.getType() == Material.AIR) return;
+
+        if (player.getInventory().firstEmpty() == -1) {
+            player.getWorld().dropItem(player.getLocation(), item);
+            player.sendMessage(getMessage("inventory-full"));
+        } else {
+            player.getInventory().addItem(item);
+        }
+    }
+
     // ============================================================
     // 事件监听
     // ============================================================
@@ -619,27 +661,25 @@ public class Main extends JavaPlugin implements Listener {
 
     /**
      * 权益配置类
-     * 存储单个权益的编号、名称和执行命令
      */
     public static class RightConfig {
-        private final int id;
         private final String name;
+        private final List<ItemStack> items;
         private final List<String> commands;
 
-        public RightConfig(int id, String name, List<String> commands) {
-            this.id = id;
+        public RightConfig(String name, List<ItemStack> items, List<String> commands) {
             this.name = name;
-            this.commands = commands;
+            this.items = items != null ? items : new ArrayList<>();
+            this.commands = commands != null ? commands : new ArrayList<>();
         }
 
-        public int getId() { return id; }
         public String getName() { return name; }
+        public List<ItemStack> getItems() { return items; }
         public List<String> getCommands() { return commands; }
     }
 
     /**
      * 纪念品仓库存储类
-     * 管理单个玩家的仓库数据（物品槽位和存入时间）
      */
     public static class MementoStorage {
         private final Map<Integer, ItemStack> items = new HashMap<>();
