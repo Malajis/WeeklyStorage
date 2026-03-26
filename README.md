@@ -147,13 +147,3 @@ A:
 
 - `weeklystorage.use` - 使用存储功能的权限
 - `weeklystorage.admin` - 管理权限
-
-## 技术栈
-
-- Java
-- Maven
-- Bukkit/Spigot API
-
-## 许可证
-
-本插件仅供个人学习使用。
