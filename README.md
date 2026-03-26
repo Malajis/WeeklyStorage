@@ -1,52 +1,141 @@
-
-
 # WeeklyStorage
 
-WeeklyStorage 是一款 Minecraft Bukkit/Spigot 插件，提供物品存储系统和权限管理功能。玩家可以通过 GUI 界面存储物品，并支持权限系统来管理玩家的存储权利。
+WeeklyStorage 是一款 Minecraft Bukkit/Spigot 插件，提供**纪念品仓库**和**权益系统**两大核心功能。玩家可以将纪念品存入仓库永久保存，管理员可以管理玩家购买的氪金权益。
 
-## 功能特性
+## ✨ 功能特性
 
-- **物品存储系统**：通过 GUI 界面存储和取出物品
-- **权限管理**：管理员可以分配、移除和管理玩家的存储权限
-- **权限认领**：玩家可以查看并认领属于自己的权限
-- **物品合并**：支持自动合并相同物品到现有槽位
-- **自定义配置**：灵活的消息和配置选项
-- **数据持久化**：自动保存玩家数据和权限信息
+### 🎁 纪念品仓库
+- **GUI 界面操作**：点击背包物品存入，点击仓库物品取出
+- **支持堆叠物品**：自动合并相同物品，支持批量存入/取出
+- **存入规则**：物品 Lore 包含指定关键词，或材质在白名单中
+- **数据持久化**：完整保存物品名称、Lore、附魔、无法破坏等属性
+- **管理员查看**：可以打开其他玩家的仓库进行管理
 
-## 支持的指令
+### 🎫 权益系统
+- **权益配置**：支持物品奖励和命令奖励
+- **自动发放**：玩家进服时自动检测并发放未领取的权益
+- **手动领取**：`/ws claim` 领取所有未领取的权益
+- **管理员管理**：添加、移除、查看、重置、立即发放等
+- **从手中创建**：手持物品执行 `/ws rights create <名称>` 快速创建权益
 
-### 玩家指令
+## 📋 指令
+
+### 👤 玩家指令
 
 | 指令 | 说明 |
 |------|------|
-| `/store` | 打开存储界面 |
-| `/memento` | 打开存储界面（同 store） |
-| `/myrights` | 查看自己已拥有的权限 |
+| `/ws store` | 打开纪念品仓库 |
+| `/ws myrights` | 查看自己拥有的权益 |
+| `/ws claim` | 领取所有未领取的权益 |
+| `/ws help` | 查看帮助 |
 
-### 管理员指令
+### 🔧 管理员指令
 
 | 指令 | 说明 |
 |------|------|
-| `/rights` | 权限管理主命令 |
-| `/rights add <玩家> <权限ID>` | 给玩家添加权限 |
-| `/rights remove <玩家> <权限ID>` | 移除玩家权限 |
-| `/rights give <玩家> <权限ID>` | 给予玩家权限（可认领） |
-| `/rights grant <玩家> <权限ID>` | 授予玩家权限（立即生效） |
-| `/rights list [玩家]` | 查看玩家权限列表 |
-| `/rights reset <玩家>` | 重置玩家所有权限 |
-| `/claim` | 认领可用的权限 |
-| `/open <玩家>` | 查看指定玩家的存储 |
-| `/clear <玩家>` | 清除指定玩家的存储 |
+| `/ws open <玩家>` | 打开玩家的纪念品仓库 |
+| `/ws clear memento <玩家>` | 清空玩家的纪念品仓库 |
+| `/ws rights create <名称>` | 从手中物品创建权益 |
+| `/ws rights add <玩家> <名称>` | 给玩家添加权益 |
+| `/ws rights remove <玩家> [名称\|all]` | 移除玩家权益 |
+| `/ws rights list <玩家>` | 查看玩家权益列表 |
+| `/ws rights reset <玩家\|all>` | 重置权益发放状态 |
+| `/ws rights give <玩家> <名称>` | 立即发放权益物品 |
+| `/ws rights grant <玩家> <名称>` | 添加并立即发放权益 |
+| `/ws reload` | 重载所有配置 |
 
-## 配置说明
+### 🔌 PlaceholderAPI 变量
+
+| 变量 | 说明 | 示例 |
+|------|------|------|
+| `%weeklystorage_completion%` | 累计通关次数 | 1 |
+| `%weeklystorage_threshold%` | 通关阈值 | 10000 |
+| `%weeklystorage_previous_level%` | 前周目等级 | 15000 |
+| `%weeklystorage_claimed%` | 是否已领取 | true |
+| `%weeklystorage_claimed_status%` | 领取状态 | §a已领取 |
+| `%weeklystorage_completed%` | 是否通关 | true |
+| `%weeklystorage_completed_status%` | 通关状态 | §a已通关 |
+| `%weeklystorage_previous_week%` | 前周目名称 | 第一周目 |
+| `%weeklystorage_current_week%` | 当前周目名称 | 第二周目 |
+| `%weeklystorage_export_enabled%` | 奖励领取开关 | true |
+
+## ⚙️ 配置说明
 
 ### config.yml
 
-主要配置文件，包含消息文本、GUI 设置等。
+主配置文件，包含权益系统开关、纪念品仓库规则、语言消息等。
+
+```yaml
+# 权益系统配置
+rights:
+  enabled: false                    # 是否开启权益自动发放
+  rights-file: "rights.yml"         # 权益配置文件
+  data-file: "rights_data.yml"      # 玩家权益数据文件
+  claimed-file: "rights_claimed.yml" # 已发放记录文件
+
+# 纪念品仓库配置
+memento:
+  allowed-lore:                     # 允许存入的Lore关键词
+    - "纪念品"
+    - "◆"
+    - "抽奖"
+  allowed-materials:                # 允许存入的材质列表
+    - "DRAGON_EGG"
+    - "DRAGON_HEAD"
+    - "PLAYER_HEAD"
+  max-size: 54                      # 仓库大小（最大54）
+  gui-title: "§8§l纪念品仓库"        # GUI标题
+  data-folder: "memento"            # 数据存储目录
+  allow-duplicate: true             # 是否允许重复存入相同物品
+
+# 语言配置
+messages:
+  prefix: "§8[§6周目权益§8] "       # 消息前缀
+  # ... 其他消息配置
+```
 
 ### rights.yml
 
 权限配置文件，定义各权限 ID 对应的名称和可用命令。
+
+```yaml
+# 权益配置示例
+氪金镐:
+items:
+- material: DIAMOND_PICKAXE
+amount: 1
+meta:
+display-name: "§6§l氪金镐"
+lore:
+- "§7这是一把氪金镐"
+- "§e无限耐久"
+enchants:
+DURABILITY: 3
+DIG_SPEED: 5
+unbreakable: true
+commands: []
+
+VIP称号:
+items: []
+commands:
+- "lp user {player} permission set chat.prefix.vip true"
+```
+
+## ❓ 常见问题
+
+**Q: 如何创建权益？**  
+A: 手持物品，执行 `/ws rights create <权益名称>`，物品的完整属性（名称、Lore、附魔、无法破坏等）都会被保存。
+
+**Q: 玩家如何领取权益？**  
+A: 玩家执行 `/ws claim` 领取所有未领取的权益。也可以开启自动发放（rights.enabled: true），玩家进服时自动领取。
+
+**Q: 纪念品仓库如何存入物品？**  
+A: 执行 `/ws store` 打开仓库，点击背包中的物品即可存入。只有包含指定Lore或材质在白名单中的物品才能存入。
+
+**Q: 如何清空玩家数据？**  
+A:
+- 清空纪念品仓库：`/ws clear memento <玩家>`
+- 清空所有权益：`/ws rights remove <玩家> all`
 
 ## 安装方法
 
