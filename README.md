@@ -136,8 +136,8 @@ A: 执行 `/ws store` 打开仓库，点击背包中的物品即可存入。只�
 A:
 - 编辑玩家纪念品仓库：`/ws open <玩家>`
 - 清空纪念品仓库：`/ws clear memento <玩家>`
-- 清空所有权益：`/ws rights remove <玩家> all`
-- 清空所有领取记录：`/ws rights reset <玩家> all`
+- 清空所有权益：`/ws rights remove <玩家> <名称|all>`
+- 清空所有领取记录：`/ws rights reset <玩家|all>`
 
 ## 安装方法
 
