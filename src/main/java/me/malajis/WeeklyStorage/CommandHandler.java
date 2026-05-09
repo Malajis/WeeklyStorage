@@ -41,8 +41,7 @@ public class CommandHandler implements CommandExecutor {
             case "store": return handleStore(sender);
             case "myrights": return handleMyRights(sender);
             case "claim": return handleClaim(sender);
-            case "open": return handleOpen(sender, args);
-            case "clear": return handleClear(sender, args);
+            case "memento": return handleMemento(sender, args);
             case "rights": return handleRights(sender, args);
             case "reload": return handleReload(sender);
             default:
@@ -81,7 +80,7 @@ public class CommandHandler implements CommandExecutor {
             sendMessage(sender, "player-only");
             return true;
         }
-        showMyRights((Player) sender);
+        plugin.getRightsGUI().open((Player) sender);
         return true;
     }
 
@@ -96,30 +95,41 @@ public class CommandHandler implements CommandExecutor {
 
     // ==================== 管理员命令 ====================
 
-    private boolean handleOpen(CommandSender sender, String[] args) {
+    private boolean handleMemento(CommandSender sender, String[] args) {
         if (!sender.hasPermission("ws.admin")) {
             sendMessage(sender, "no-permission");
             return true;
         }
-        if (args.length >= 2) {
-            openPlayerMemento(sender, args[1]);
-        } else {
-            sender.sendMessage("§c用法: /ws open <玩家名>");
+        if (args.length < 2) {
+            showMementoHelp(sender);
+            return true;
+        }
+        String subCmd = args[1].toLowerCase();
+        switch (subCmd) {
+            case "open":
+                if (args.length < 3) {
+                    sender.sendMessage("§c用法: /ws memento open <玩家名>");
+                    return true;
+                }
+                openPlayerMemento(sender, args[2]);
+                break;
+            case "clear":
+                if (args.length < 3) {
+                    sender.sendMessage("§c用法: /ws memento clear <玩家名>");
+                    return true;
+                }
+                clearPlayerMemento(sender, args[2]);
+                break;
+            default:
+                sender.sendMessage("§c未知子命令: " + args[1]);
         }
         return true;
     }
 
-    private boolean handleClear(CommandSender sender, String[] args) {
-        if (!sender.hasPermission("ws.admin")) {
-            sendMessage(sender, "no-permission");
-            return true;
-        }
-        if (args.length >= 3 && args[1].equalsIgnoreCase("memento")) {
-            clearPlayerMemento(sender, args[2]);
-        } else {
-            showClearHelp(sender);
-        }
-        return true;
+    private void showMementoHelp(CommandSender sender) {
+        sender.sendMessage("§e▸ §7纪念品仓库管理");
+        sender.sendMessage("§8  ├ §7/ws memento open <玩家> §f- 打开玩家的纪念品仓库");
+        sender.sendMessage("§8  └ §7/ws memento clear <玩家> §f- 清空玩家纪念品仓库");
     }
 
     private boolean handleRights(CommandSender sender, String[] args) {
@@ -142,26 +152,6 @@ public class CommandHandler implements CommandExecutor {
     }
 
     // ==================== 玩家权益功能 ====================
-
-    private void showMyRights(Player player) {
-        List<String> rights = plugin.getPlayerRights(player.getName());
-        List<String> claimed = plugin.getPlayerClaimed(player.getName());
-
-        player.sendMessage("§6§l========= 你的权益列表 =========");
-        if (rights.isEmpty()) {
-            player.sendMessage("§7  暂无权益");
-        } else {
-            for (String name : rights) {
-                String status = claimed.contains(name) ? "§a已领取" : "§e未领取";
-                player.sendMessage("§e  " + name + " §7- " + status);
-            }
-        }
-        player.sendMessage("§6§l==============================");
-
-        if (rights.stream().anyMatch(n -> !claimed.contains(n)) && plugin.isRightsEnabled()) {
-            player.sendMessage("§a使用 §6/ws claim §a领取所有未领取的权益！");
-        }
-    }
 
     private void claimMyRights(Player player) {
         if (!plugin.isRightsEnabled()) {
@@ -245,11 +235,6 @@ public class CommandHandler implements CommandExecutor {
         }
     }
 
-    private void showClearHelp(CommandSender sender) {
-        sender.sendMessage("§c用法:");
-        sender.sendMessage("§e  /ws clear memento <玩家> §7- 清空玩家纪念品仓库");
-    }
-
     // ==================== 权益系统管理 ====================
 
     private void handleRightsCommand(CommandSender sender, String[] args) {
@@ -268,19 +253,21 @@ public class CommandHandler implements CommandExecutor {
             case "reset": handleRightsReset(sender, args); break;
             case "give": handleRightsGive(sender, args); break;
             case "grant": handleRightsGrant(sender, args); break;
+            case "addclaimed": handleRightsAddClaimed(sender, args); break;
             default: sender.sendMessage("§c未知的子命令: " + args[1]);
         }
     }
 
     private void showRightsHelp(CommandSender sender) {
-        sender.sendMessage("§e权益系统命令:");
-        sender.sendMessage("§e  /ws rights create <名称> §7- 从手中物品创建权益");
-        sender.sendMessage("§e  /ws rights add <玩家> <名称> §7- 给玩家添加权益");
-        sender.sendMessage("§e  /ws rights remove <玩家> [名称|all] §7- 移除权益");
-        sender.sendMessage("§e  /ws rights list <玩家> §7- 查看玩家权益");
-        sender.sendMessage("§e  /ws rights reset <玩家|all> §7- 重置权益发放状态");
-        sender.sendMessage("§e  /ws rights give <玩家> <名称> §7- 立即发放权益");
-        sender.sendMessage("§e  /ws rights grant <玩家> <名称> §7- 添加并立即发放");
+        sender.sendMessage("§e▸ §7权益系统管理");
+        sender.sendMessage("§8  ├ §7/ws rights create <名称> §f- 从手中物品创建权益");
+        sender.sendMessage("§8  ├ §7/ws rights add <玩家> <名称> §f- 给玩家添加权益");
+        sender.sendMessage("§8  ├ §7/ws rights remove <玩家> [名称|all] §f- 移除权益");
+        sender.sendMessage("§8  ├ §7/ws rights list <玩家> §f- 查看玩家权益");
+        sender.sendMessage("§8  ├ §7/ws rights reset <玩家|all> §f- 重置权益发放状态");
+        sender.sendMessage("§8  ├ §7/ws rights give <玩家> <名称> §f- 给予权益物品（不添加权益）");
+        sender.sendMessage("§8  ├ §7/ws rights grant <玩家> <名称> §f- 添加并立即发放");
+        sender.sendMessage("§8  └ §7/ws rights addclaimed <玩家> <名称> §f- 添加权益（标记已领取）");
     }
 
     private void handleRightsCreate(CommandSender sender, String[] args) {
@@ -515,6 +502,35 @@ public class CommandHandler implements CommandExecutor {
         }
     }
 
+    private void handleRightsAddClaimed(CommandSender sender, String[] args) {
+        if (args.length < 4) {
+            sender.sendMessage("§c用法: /ws rights addclaimed <玩家> <权益名称>");
+            return;
+        }
+        String playerName = args[2];
+
+        StringBuilder nameBuilder = new StringBuilder();
+        for (int i = 3; i < args.length; i++) {
+            if (i > 3) nameBuilder.append(" ");
+            nameBuilder.append(args[i]);
+        }
+        String rightName = nameBuilder.toString();
+
+        String matchedName = findMatchingRightName(rightName);
+        if (matchedName == null) {
+            sendMessage(sender, "rights-not-exist", "id", rightName);
+            return;
+        }
+
+        plugin.addRightAsClaimed(playerName, matchedName);
+        sendMessage(sender, "rights-addclaimed", "player", playerName, "right", matchedName);
+
+        Player target = Bukkit.getPlayerExact(playerName);
+        if (target != null && target.isOnline()) {
+            sendMessage(target, "rights-addclaimed-target", "right", matchedName);
+        }
+    }
+
     private String findMatchingRightName(String input) {
         for (String name : plugin.getRightConfigs().keySet()) {
             if (name.equalsIgnoreCase(input)) return name;
@@ -536,37 +552,34 @@ public class CommandHandler implements CommandExecutor {
     private void sendHelp(CommandSender sender) {
         boolean isAdmin = sender.hasPermission("ws.admin");
 
-        sender.sendMessage("§6§l========= WeeklyStorage 帮助 =========");
-        sender.sendMessage("§e§l【玩家命令】");
-        sender.sendMessage("§e/ws store §7- 打开纪念品仓库");
-        sender.sendMessage("§e/ws myrights §7- 查看我的权益列表");
-        sender.sendMessage("§e/ws claim §7- 领取未领取的权益");
         sender.sendMessage("");
+        sender.sendMessage("§6§l▎WeeklyStorage §ev" + plugin.getDescription().getVersion());
+        sender.sendMessage("");
+
+        sender.sendMessage("§e▸ §7/ws store §f- 打开纪念品仓库");
+        sender.sendMessage("§e▸ §7/ws myrights §f- 查看我的权益");
+        sender.sendMessage("§e▸ §7/ws claim §f- 领取未领取的权益");
 
         if (isAdmin) {
             sender.sendMessage("");
-            sender.sendMessage("§e§l【纪念品仓库管理】");
-            sender.sendMessage("§e/ws open <玩家> §7- 打开玩家的纪念品仓库");
-            sender.sendMessage("§e/ws clear memento <玩家> §7- 清空玩家纪念品仓库");
+            sender.sendMessage("§e▸ §7/ws memento §f- 纪念品仓库管理");
+            sender.sendMessage("§8  ├ §7/ws memento open <玩家> §f- 打开玩家的纪念品仓库");
+            sender.sendMessage("§8  └ §7/ws memento clear <玩家> §f- 清空玩家纪念品仓库");
             sender.sendMessage("");
-            sender.sendMessage("§e§l【权益系统管理】");
-            sender.sendMessage("§e/ws rights create <名称> §7- 从手中物品创建权益");
-            sender.sendMessage("§e/ws rights add <玩家> <名称> §7- 给玩家添加权益");
-            sender.sendMessage("§e/ws rights remove <玩家> [名称|all] §7- 移除权益");
-            sender.sendMessage("§e/ws rights list <玩家> §7- 查看玩家权益");
-            sender.sendMessage("§e/ws rights reset <玩家|all> §7- 重置权益发放状态");
-            sender.sendMessage("§e/ws rights give <玩家> <名称> §7- 立即发放权益");
-            sender.sendMessage("§e/ws rights grant <玩家> <名称> §7- 添加并立即发放");
+            sender.sendMessage("§e▸ §7/ws rights §f- 权益系统管理");
+            sender.sendMessage("§8  ├ §7/ws rights create <名称> §f- 从手中物品创建权益");
+            sender.sendMessage("§8  ├ §7/ws rights add <玩家> <名称> §f- 给玩家添加权益");
+            sender.sendMessage("§8  ├ §7/ws rights remove <玩家> [名称|all] §f- 移除权益");
+            sender.sendMessage("§8  ├ §7/ws rights list <玩家> §f- 查看玩家权益");
+            sender.sendMessage("§8  ├ §7/ws rights reset <玩家|all> §f- 重置权益发放状态");
+            sender.sendMessage("§8  ├ §7/ws rights give <玩家> <名称> §f- 给予权益物品（不添加权益）");
+            sender.sendMessage("§8  ├ §7/ws rights grant <玩家> <名称> §f- 添加并立即发放");
+            sender.sendMessage("§8  └ §7/ws rights addclaimed <玩家> <名称> §f- 添加权益（标记已领取）");
             sender.sendMessage("");
-            sender.sendMessage("§e§l【系统命令】");
-            sender.sendMessage("§e/ws reload §7- 重载所有配置");
+            sender.sendMessage("§e▸ §7/ws reload §f- 重载所有配置");
         }
 
-        sender.sendMessage("§e/ws help §7- 查看帮助");
-        sender.sendMessage("§6§l====================================");
-
-        if (!isAdmin) {
-            sender.sendMessage("§7注: 管理员命令需要 ws.admin 权限");
-        }
+        sender.sendMessage("");
+        sender.sendMessage("§e▸ §7/ws help §f- 查看帮助");
     }
 }

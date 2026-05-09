@@ -13,6 +13,9 @@ import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.File;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.*;
 
@@ -67,8 +70,14 @@ public class Main extends JavaPlugin implements Listener {
     /** 是否允许重复存入相同物品 */
     private boolean allowDuplicate;
 
+    /** 权益GUI标题 */
+    private String rightsGuiTitle;
+
     /** 纪念品仓库GUI实例 */
     private MementoGUI mementoGUI;
+
+    /** 权益查看GUI实例 */
+    private RightsGUI rightsGUI;
 
     // ============================================================
     // 配置文件路径
@@ -126,11 +135,14 @@ public class Main extends JavaPlugin implements Listener {
         loadRightsData();
         loadClaimedData();
         loadAllMementos();
+        cleanupDeletedRights();
     }
 
     private void registerComponents() {
         mementoGUI = new MementoGUI(this);
+        rightsGUI = new RightsGUI(this);
         getServer().getPluginManager().registerEvents(mementoGUI, this);
+        getServer().getPluginManager().registerEvents(rightsGUI, this);
         getServer().getPluginManager().registerEvents(this, this);
         getCommand("ws").setExecutor(new CommandHandler(this));
         getCommand("ws").setTabCompleter(new CommandTabCompleter(this));
@@ -151,6 +163,7 @@ public class Main extends JavaPlugin implements Listener {
 
     private void loadConfig() {
         reloadConfig();
+        updateConfigWithDefaults();
 
         rightsEnabled = getConfig().getBoolean("rights.enabled", false);
         rightsFile = getConfig().getString("rights.rights-file", "rights.yml");
@@ -163,6 +176,48 @@ public class Main extends JavaPlugin implements Listener {
         guiTitle = getConfig().getString("memento.gui-title", "§6§l纪念品仓库");
         mementoFolder = getConfig().getString("memento.data-folder", "memento");
         allowDuplicate = getConfig().getBoolean("memento.allow-duplicate", true);
+
+        rightsGuiTitle = getConfig().getString("rights.gui-title", "§6§l我的权益");
+    }
+
+    private void updateConfigWithDefaults() {
+        boolean changed = false;
+        InputStream defaultStream = getResource("config.yml");
+        if (defaultStream == null) return;
+
+        YamlConfiguration defaultConfig = YamlConfiguration.loadConfiguration(
+                new InputStreamReader(defaultStream, StandardCharsets.UTF_8));
+
+        changed |= mergeConfigSection(getConfig(), defaultConfig);
+
+        if (changed) {
+            saveConfig();
+            getLogger().info("配置文件已自动更新，补全了缺失的配置项");
+        }
+    }
+
+    private boolean mergeConfigSection(ConfigurationSection current, ConfigurationSection defaults) {
+        boolean changed = false;
+        for (String key : defaults.getKeys(false)) {
+            if (defaults.isConfigurationSection(key)) {
+                ConfigurationSection defaultSub = defaults.getConfigurationSection(key);
+                ConfigurationSection currentSub = current.getConfigurationSection(key);
+                if (currentSub == null) {
+                    current.createSection(key);
+                    currentSub = current.getConfigurationSection(key);
+                    changed = true;
+                }
+                if (currentSub != null && defaultSub != null) {
+                    changed |= mergeConfigSection(currentSub, defaultSub);
+                }
+            } else {
+                if (!current.isSet(key)) {
+                    current.set(key, defaults.get(key));
+                    changed = true;
+                }
+            }
+        }
+        return changed;
     }
 
     private void loadMessages() {
@@ -275,6 +330,40 @@ public class Main extends JavaPlugin implements Listener {
         }
     }
 
+    private void cleanupDeletedRights() {
+        boolean changed = false;
+
+        Iterator<Map.Entry<String, List<String>>> it = playerRights.entrySet().iterator();
+        while (it.hasNext()) {
+            Map.Entry<String, List<String>> entry = it.next();
+            List<String> rights = entry.getValue();
+            if (rights.removeIf(name -> !rightConfigs.containsKey(name))) {
+                changed = true;
+            }
+            if (rights.isEmpty()) {
+                it.remove();
+            }
+        }
+
+        Iterator<Map.Entry<String, List<String>>> claimedIt = claimedRights.entrySet().iterator();
+        while (claimedIt.hasNext()) {
+            Map.Entry<String, List<String>> entry = claimedIt.next();
+            List<String> claimed = entry.getValue();
+            if (claimed.removeIf(name -> !rightConfigs.containsKey(name))) {
+                changed = true;
+            }
+            if (claimed.isEmpty()) {
+                claimedIt.remove();
+            }
+        }
+
+        if (changed) {
+            saveRightsData();
+            saveClaimedData();
+            getLogger().info("已清理不存在的权益记录");
+        }
+    }
+
     // ============================================================
     // 纪念品仓库 - 数据持久化
     // ============================================================
@@ -355,6 +444,14 @@ public class Main extends JavaPlugin implements Listener {
 
     public MementoGUI getMementoGUI() {
         return mementoGUI;
+    }
+
+    public RightsGUI getRightsGUI() {
+        return rightsGUI;
+    }
+
+    public String getRightsGuiTitle() {
+        return rightsGuiTitle;
     }
 
     // ============================================================
@@ -449,6 +546,22 @@ public class Main extends JavaPlugin implements Listener {
         }
     }
 
+    public void addRightAsClaimed(String playerName, String rightName) {
+        playerRights.compute(playerName, (k, v) -> {
+            List<String> rights = v != null ? v : new ArrayList<>();
+            if (!rights.contains(rightName)) rights.add(rightName);
+            return rights;
+        });
+        saveRightsData();
+
+        claimedRights.compute(playerName, (k, v) -> {
+            List<String> claimed = v != null ? v : new ArrayList<>();
+            if (!claimed.contains(rightName)) claimed.add(rightName);
+            return claimed;
+        });
+        saveClaimedData();
+    }
+
     public void markRightAsClaimed(String playerName, String rightName) {
         claimedRights.compute(playerName, (k, v) -> {
             List<String> claimed = v != null ? v : new ArrayList<>();
@@ -463,7 +576,12 @@ public class Main extends JavaPlugin implements Listener {
             rights.remove(rightName);
             return rights.isEmpty() ? null : rights;
         });
+        claimedRights.computeIfPresent(playerName, (k, claimed) -> {
+            claimed.remove(rightName);
+            return claimed.isEmpty() ? null : claimed;
+        });
         saveRightsData();
+        saveClaimedData();
 
         Player player = Bukkit.getPlayerExact(playerName);
         if (player != null && player.isOnline()) {
@@ -473,7 +591,9 @@ public class Main extends JavaPlugin implements Listener {
 
     public void removeAllRights(String playerName) {
         playerRights.remove(playerName);
+        claimedRights.remove(playerName);
         saveRightsData();
+        saveClaimedData();
     }
 
     public void resetPlayerClaimed(String playerName) {

@@ -11,6 +11,8 @@ rights:
   rights-file: "rights.yml"
   data-file: "rights_data.yml"
   claimed-file: "rights_claimed.yml"
+  # 权益查看GUI标题
+  gui-title: "§6§l我的权益"
 
 # ========== 纪念品仓库配置 ==========
 memento:
@@ -67,6 +69,7 @@ messages:
 
   # ========== 权益系统消息（管理员看到） ==========
   rights-added: "§a已为玩家 {player} 添加权益: §6{right}"
+  rights-addclaimed: "§a已为玩家 {player} 添加权益（标记已领取）: §6{right}"
   rights-removed: "§a已移除玩家 {player} 的权益: §6{right}"
   rights-reset: "§a已重置玩家 {player} 的权益发放状态"
   rights-given: "§a已为玩家 {player} 发放权益: §6{right}"
@@ -83,6 +86,7 @@ messages:
   rights-got-on-join: "§a你获得了新的权益: §6{right}"
   rights-will-get-on-next-login-or-claim: "§e下次登录时将自动发放，或输入 §6/ws claim §e手动领取"
   rights-granted-target: "§a你已成功获得了权益并已发放: §6{right}"
+  rights-addclaimed-target: "§a管理员为你添加了权益: §6{right} §7(已标记为已领取)"
   rights-system-disabled: "§c权益系统当前已关闭，无法领取权益！"
   rights-no-unclaimed: "§c你没有未领取的权益！"
   rights-claim-success: "§a成功领取了 {count} 个权益！"

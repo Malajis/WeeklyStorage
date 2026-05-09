@@ -17,9 +17,9 @@ public class CommandTabCompleter implements TabCompleter {
 
     private final Main plugin;
     private static final List<String> PLAYER_COMMANDS = Arrays.asList("store", "myrights", "claim", "help");
-    private static final List<String> ADMIN_COMMANDS = Arrays.asList("open", "clear", "rights", "reload");
-    private static final List<String> RIGHTS_SUB_COMMANDS = Arrays.asList("create", "add", "remove", "list", "reset", "give", "grant");
-    private static final List<String> CLEAR_SUB_COMMANDS = Arrays.asList("memento");
+    private static final List<String> ADMIN_COMMANDS = Arrays.asList("memento", "rights", "reload");
+    private static final List<String> RIGHTS_SUB_COMMANDS = Arrays.asList("create", "add", "remove", "list", "reset", "give", "grant", "addclaimed");
+    private static final List<String> MEMENTO_SUB_COMMANDS = Arrays.asList("open", "clear");
 
     public CommandTabCompleter(Main plugin) {
         this.plugin = plugin;
@@ -47,11 +47,8 @@ public class CommandTabCompleter implements TabCompleter {
         if (mainCmd.equals("rights") && isAdmin) {
             return completeRightsCommand(args);
         }
-        if (mainCmd.equals("clear") && isAdmin) {
-            return completeClearCommand(args);
-        }
-        if (mainCmd.equals("open") && isAdmin && args.length == 2) {
-            return completePlayerNames(args[1]);
+        if (mainCmd.equals("memento") && isAdmin) {
+            return completeMementoCommand(args);
         }
 
         return new ArrayList<>();
@@ -73,7 +70,8 @@ public class CommandTabCompleter implements TabCompleter {
         if (args.length == 3) {
             if (subCmd.equals("add") || subCmd.equals("remove") ||
                     subCmd.equals("list") || subCmd.equals("reset") ||
-                    subCmd.equals("give") || subCmd.equals("grant")) {
+                    subCmd.equals("give") || subCmd.equals("grant") ||
+                    subCmd.equals("addclaimed")) {
                 List<String> completions = new ArrayList<>();
                 if (subCmd.equals("reset") && "all".startsWith(args[2].toLowerCase())) {
                     completions.add("all");
@@ -86,15 +84,27 @@ public class CommandTabCompleter implements TabCompleter {
             }
         }
 
-        // 第四级：权益名称补全（add/remove/give/grant 需要权益名称）
+        // 第四级：权益名称补全（add/remove/give/grant/addclaimed 需要权益名称）
         if (args.length == 4) {
             if (subCmd.equals("add") || subCmd.equals("remove") ||
-                    subCmd.equals("give") || subCmd.equals("grant")) {
+                    subCmd.equals("give") || subCmd.equals("grant") ||
+                    subCmd.equals("addclaimed")) {
                 List<String> completions = new ArrayList<>();
-                // remove 命令的 all 补全
-                if (subCmd.equals("remove") && "all".startsWith(args[3].toLowerCase())) {
-                    completions.add("all");
+                String playerName = args[2];
+
+                if (subCmd.equals("remove")) {
+                    if ("all".startsWith(args[3].toLowerCase())) {
+                        completions.add("all");
+                    }
+                    List<String> playerRights = plugin.getPlayerRights(playerName);
+                    for (String name : playerRights) {
+                        if (name.toLowerCase().startsWith(args[3].toLowerCase())) {
+                            completions.add(name);
+                        }
+                    }
+                    return completions;
                 }
+
                 for (String name : plugin.getRightConfigs().keySet()) {
                     if (name.toLowerCase().startsWith(args[3].toLowerCase())) {
                         completions.add(name);
@@ -107,15 +117,15 @@ public class CommandTabCompleter implements TabCompleter {
         return new ArrayList<>();
     }
 
-    private List<String> completeClearCommand(String[] args) {
+    private List<String> completeMementoCommand(String[] args) {
         if (args.length == 2) {
             List<String> completions = new ArrayList<>();
-            if ("memento".startsWith(args[1].toLowerCase())) {
-                completions.add("memento");
+            for (String sub : MEMENTO_SUB_COMMANDS) {
+                if (sub.startsWith(args[1].toLowerCase())) completions.add(sub);
             }
             return completions;
         }
-        if (args.length == 3 && args[1].equalsIgnoreCase("memento")) {
+        if (args.length == 3 && (args[1].equalsIgnoreCase("open") || args[1].equalsIgnoreCase("clear"))) {
             return completePlayerNames(args[2]);
         }
         return new ArrayList<>();
