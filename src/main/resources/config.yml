@@ -19,9 +19,12 @@ memento:
   # 允许存入的Lore关键词（物品Lore包含任一关键词即可存入）
   allowed-lore:
     - "纪念品"
-    - "◆"
     - "抽奖"
     - "捕获"
+    - "精华"
+    - "奖励"
+    - "风格"
+    - "粒子"
 
   # 允许存入的材质列表（物品类型，如 DRAGON_EGG）
   # 材质名称必须是大写，如 DRAGON_EGG、BEACON、PLAYER_HEAD

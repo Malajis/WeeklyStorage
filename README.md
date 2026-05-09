@@ -66,9 +66,12 @@ rights:
 memento:
   allowed-lore:                     # 允许存入的Lore关键词
     - "纪念品"
-    - "◆"
     - "抽奖"
     - "捕获"
+    - "精华"
+    - "奖励"
+    - "风格"
+    - "粒子"
   allowed-materials:                # 允许存入的材质列表
     - "DRAGON_EGG"
     - "DRAGON_HEAD"
