@@ -12,7 +12,6 @@ import org.bukkit.inventory.meta.ItemMeta;
 
 import java.io.File;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -222,19 +221,6 @@ public class CommandHandler implements CommandExecutor {
         }
     }
 
-    private void clearPlayerRights(CommandSender sender, String playerName) {
-        Player target = Bukkit.getPlayerExact(playerName);
-        if (!plugin.getPlayerRights(playerName).isEmpty()) {
-            plugin.removeAllRights(playerName);
-            sendMessage(sender, "rights-cleared", "player", playerName);
-            if (target != null && target.isOnline()) {
-                sendMessage(target, "rights-cleared-target");
-            }
-        } else {
-            sendMessage(sender, "rights-no-rights", "player", playerName);
-        }
-    }
-
     // ==================== 权益系统管理 ====================
 
     private void handleRightsCommand(CommandSender sender, String[] args) {
@@ -280,12 +266,7 @@ public class CommandHandler implements CommandExecutor {
             return;
         }
 
-        StringBuilder nameBuilder = new StringBuilder();
-        for (int i = 2; i < args.length; i++) {
-            if (i > 2) nameBuilder.append(" ");
-            nameBuilder.append(args[i]);
-        }
-        String rightName = nameBuilder.toString();
+        String rightName = parseArgsName(args, 2);
 
         for (String existingName : plugin.getRightConfigs().keySet()) {
             if (existingName.equalsIgnoreCase(rightName)) {
@@ -336,13 +317,7 @@ public class CommandHandler implements CommandExecutor {
             return;
         }
         String playerName = args[2];
-
-        StringBuilder nameBuilder = new StringBuilder();
-        for (int i = 3; i < args.length; i++) {
-            if (i > 3) nameBuilder.append(" ");
-            nameBuilder.append(args[i]);
-        }
-        String rightName = nameBuilder.toString();
+        String rightName = parseArgsName(args, 3);
 
         String matchedName = findMatchingRightName(rightName);
         if (matchedName != null) {
@@ -362,31 +337,21 @@ public class CommandHandler implements CommandExecutor {
 
         String playerName = args[2];
 
-        // 检查是否是移除所有权益
-        if (args.length == 3 && args.length == 3) {
-            // 只有三个参数，说明是 /ws rights remove <玩家>
-            // 没有指定权益名称，默认移除所有权益
+        // 没有指定权益名称，默认移除所有权益
+        if (args.length == 3) {
             plugin.removeAllRights(playerName);
             sendMessage(sender, "rights-cleared", "player", playerName);
             return;
         }
 
-        // 检查第四个参数是否是 all
-        if (args.length >= 4 && args[3].equalsIgnoreCase("all")) {
+        if (args[3].equalsIgnoreCase("all")) {
             plugin.removeAllRights(playerName);
             sendMessage(sender, "rights-cleared", "player", playerName);
             return;
         }
 
-        // 移除指定权益
-        StringBuilder nameBuilder = new StringBuilder();
-        for (int i = 3; i < args.length; i++) {
-            if (i > 3) nameBuilder.append(" ");
-            nameBuilder.append(args[i]);
-        }
-        String rightName = nameBuilder.toString();
+        String rightName = parseArgsName(args, 3);
 
-        // 尝试不区分大小写匹配
         String matchedName = findMatchingRightName(rightName);
         if (matchedName != null) {
             plugin.removeRight(playerName, matchedName);
@@ -441,13 +406,7 @@ public class CommandHandler implements CommandExecutor {
             return;
         }
         String playerName = args[2];
-
-        StringBuilder nameBuilder = new StringBuilder();
-        for (int i = 3; i < args.length; i++) {
-            if (i > 3) nameBuilder.append(" ");
-            nameBuilder.append(args[i]);
-        }
-        String rightName = nameBuilder.toString();
+        String rightName = parseArgsName(args, 3);
 
         String matchedName = findMatchingRightName(rightName);
         if (matchedName == null) {
@@ -478,19 +437,12 @@ public class CommandHandler implements CommandExecutor {
             return;
         }
         String playerName = args[2];
-
-        StringBuilder nameBuilder = new StringBuilder();
-        for (int i = 3; i < args.length; i++) {
-            if (i > 3) nameBuilder.append(" ");
-            nameBuilder.append(args[i]);
-        }
-        String rightName = nameBuilder.toString();
+        String rightName = parseArgsName(args, 3);
 
         String matchedName = findMatchingRightName(rightName);
         if (matchedName == null) {
             sendMessage(sender, "rights-not-exist", "id", rightName);
-            return;
-        }
+            return;}
 
         Player target = Bukkit.getPlayerExact(playerName);
         if (target != null && target.isOnline()) {
@@ -508,13 +460,7 @@ public class CommandHandler implements CommandExecutor {
             return;
         }
         String playerName = args[2];
-
-        StringBuilder nameBuilder = new StringBuilder();
-        for (int i = 3; i < args.length; i++) {
-            if (i > 3) nameBuilder.append(" ");
-            nameBuilder.append(args[i]);
-        }
-        String rightName = nameBuilder.toString();
+        String rightName = parseArgsName(args, 3);
 
         String matchedName = findMatchingRightName(rightName);
         if (matchedName == null) {
@@ -545,6 +491,15 @@ public class CommandHandler implements CommandExecutor {
         } else {
             player.getInventory().addItem(item);
         }
+    }
+
+    private String parseArgsName(String[] args, int start) {
+        if (start >= args.length) return "";
+        StringBuilder sb = new StringBuilder(args[start]);
+        for (int i = start + 1; i < args.length; i++) {
+            sb.append(" ").append(args[i]);
+        }
+        return sb.toString();
     }
 
     // ==================== 帮助信息 ====================

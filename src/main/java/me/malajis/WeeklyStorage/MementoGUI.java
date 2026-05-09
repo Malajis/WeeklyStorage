@@ -20,7 +20,7 @@ import java.util.*;
 public class MementoGUI implements Listener {
 
     private final Main plugin;
-    private final Map<Player, Integer> openInventories = new HashMap<>();
+    private final Set<Player> openInventories = new HashSet<>();
     private final Map<Player, String> viewingTarget = new HashMap<>();
     private Set<Material> allowedMaterials;
 
@@ -83,7 +83,7 @@ public class MementoGUI implements Listener {
             }
 
             viewer.openInventory(inv);
-            openInventories.put(viewer, inv.hashCode());
+            openInventories.add(viewer);
         } catch (Exception e) {
             plugin.getLogger().severe("打开纪念品仓库失败: " + e.getMessage());
             viewer.sendMessage("§c打开仓库失败，请联系管理员！");
@@ -94,7 +94,7 @@ public class MementoGUI implements Listener {
     public void onInventoryClick(InventoryClickEvent event) {
         if (!(event.getWhoClicked() instanceof Player)) return;
         Player player = (Player) event.getWhoClicked();
-        if (!openInventories.containsKey(player)) return;
+        if (!openInventories.contains(player)) return;
 
         if (event.getClickedInventory() != null && event.getClickedInventory().getType() == InventoryType.PLAYER) {
             event.setCancelled(true);
