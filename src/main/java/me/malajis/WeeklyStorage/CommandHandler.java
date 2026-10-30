@@ -12,6 +12,7 @@ import org.bukkit.inventory.meta.ItemMeta;
 
 import java.io.File;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -163,8 +164,8 @@ public class CommandHandler implements CommandExecutor {
         List<String> claimed = plugin.getPlayerClaimed(playerName);
 
         List<String> toClaim = new ArrayList<>();
-        for (String name : rights) {
-            if (!claimed.contains(name)) toClaim.add(name);
+        for (String key : rights) {
+            if (!claimed.contains(key)) toClaim.add(key);
         }
 
         if (toClaim.isEmpty()) {
@@ -173,8 +174,8 @@ public class CommandHandler implements CommandExecutor {
         }
 
         int claimedCount = 0;
-        for (String name : toClaim) {
-            Main.RightConfig config = plugin.getRightConfigs().get(name);
+        for (String key : toClaim) {
+            Main.RightConfig config = plugin.getRightConfigs().get(Main.getBaseName(key));
             if (config != null) {
                 for (ItemStack item : config.getItems()) {
                     addItemToInventory(player, item.clone());
@@ -186,9 +187,7 @@ public class CommandHandler implements CommandExecutor {
             }
         }
 
-        for (String name : toClaim) {
-            plugin.markRightAsClaimed(playerName, name);
-        }
+        plugin.markRightsAsClaimed(playerName, toClaim);
 
         player.sendMessage(plugin.getMessage("rights-claim-success").replace("{count}", String.valueOf(claimedCount)));
         player.playSound(player.getLocation(), org.bukkit.Sound.ENTITY_PLAYER_LEVELUP, 1.0f, 1.0f);
@@ -247,8 +246,8 @@ public class CommandHandler implements CommandExecutor {
     private void showRightsHelp(CommandSender sender) {
         sender.sendMessage("§e▸ §7权益系统管理");
         sender.sendMessage("§8  ├ §7/ws rights create <名称> §f- 从手中物品创建权益");
-        sender.sendMessage("§8  ├ §7/ws rights add <玩家> <名称> §f- 给玩家添加权益");
-        sender.sendMessage("§8  ├ §7/ws rights remove <玩家> [名称|all] §f- 移除权益");
+        sender.sendMessage("§8  ├ §7/ws rights add <玩家> <名称> §f- 给玩家添加一份权益（可重复添加）");
+        sender.sendMessage("§8  ├ §7/ws rights remove <玩家> [名称|all] §f- 移除一份权益（all 清空全部）");
         sender.sendMessage("§8  ├ §7/ws rights list <玩家> §f- 查看玩家权益");
         sender.sendMessage("§8  ├ §7/ws rights reset <玩家|all> §f- 重置权益发放状态");
         sender.sendMessage("§8  ├ §7/ws rights give <玩家> <名称> §f- 给予权益物品（不添加权益）");
@@ -267,6 +266,11 @@ public class CommandHandler implements CommandExecutor {
         }
 
         String rightName = parseArgsName(args, 2);
+
+        if (rightName.contains(Main.INSTANCE_SEPARATOR)) {
+            sender.sendMessage("§c权益名称不能包含 # 符号（该符号用于区分同一权益的多份记录）！");
+            return;
+        }
 
         for (String existingName : plugin.getRightConfigs().keySet()) {
             if (existingName.equalsIgnoreCase(rightName)) {
@@ -353,11 +357,22 @@ public class CommandHandler implements CommandExecutor {
         String rightName = parseArgsName(args, 3);
 
         String matchedName = findMatchingRightName(rightName);
-        if (matchedName != null) {
-            plugin.removeRight(playerName, matchedName);
-            sendMessage(sender, "rights-removed", "player", playerName, "right", matchedName);
-        } else {
+        if (matchedName == null) {
             sendMessage(sender, "rights-not-exist", "id", rightName);
+            return;
+        }
+
+        if (!plugin.removeRight(playerName, matchedName)) {
+            sender.sendMessage("§c玩家 " + playerName + " 没有权益: " + matchedName);
+            return;
+        }
+
+        sendMessage(sender, "rights-removed", "player", playerName, "right", matchedName);
+        int remaining = plugin.countRights(playerName, matchedName);
+        if (remaining > 0) {
+            sender.sendMessage("§7玩家 " + playerName + " 还剩 §e" + remaining + " §7份 " + matchedName);
+        } else {
+            sender.sendMessage("§7玩家 " + playerName + " 已没有 " + matchedName + " 了");
         }
     }
 
@@ -372,13 +387,31 @@ public class CommandHandler implements CommandExecutor {
         sendMessage(sender, "rights-list-header", "player", playerName);
         if (rights.isEmpty()) {
             sendMessage(sender, "rights-list-empty");
-        } else {
-            for (String name : rights) {
-                String status = claimed.contains(name)
-                        ? plugin.getRawMessage("status-claimed")
-                        : plugin.getRawMessage("status-unclaimed");
-                sender.sendMessage("§e  " + name + " §7- " + status);
+            return;
+        }
+
+        Map<String, Integer> totals = new LinkedHashMap<>();
+        Map<String, Integer> claimedCounts = new LinkedHashMap<>();
+        for (String key : rights) {
+            String baseName = Main.getBaseName(key);
+            totals.merge(baseName, 1, Integer::sum);
+            if (claimed.contains(key)) {
+                claimedCounts.merge(baseName, 1, Integer::sum);
             }
+        }
+
+        for (Map.Entry<String, Integer> entry : totals.entrySet()) {
+            String baseName = entry.getKey();
+            int total = entry.getValue();
+            int claimedCount = claimedCounts.getOrDefault(baseName, 0);
+
+            String display = total > 1
+                    ? "§e  " + baseName + " §7×" + total + " §8(已领 " + claimedCount + ")"
+                    : "§e  " + baseName;
+            String status = claimedCount >= total
+                    ? plugin.getRawMessage("status-claimed")
+                    : plugin.getRawMessage("status-unclaimed");
+            sender.sendMessage(display + " §7- " + status);
         }
     }
 
@@ -523,8 +556,8 @@ public class CommandHandler implements CommandExecutor {
             sender.sendMessage("");
             sender.sendMessage("§e▸ §7/ws rights §f- 权益系统管理");
             sender.sendMessage("§8  ├ §7/ws rights create <名称> §f- 从手中物品创建权益");
-            sender.sendMessage("§8  ├ §7/ws rights add <玩家> <名称> §f- 给玩家添加权益");
-            sender.sendMessage("§8  ├ §7/ws rights remove <玩家> [名称|all] §f- 移除权益");
+            sender.sendMessage("§8  ├ §7/ws rights add <玩家> <名称> §f- 给玩家添加一份权益（可重复添加）");
+            sender.sendMessage("§8  ├ §7/ws rights remove <玩家> [名称|all] §f- 移除一份权益（all 清空全部）");
             sender.sendMessage("§8  ├ §7/ws rights list <玩家> §f- 查看玩家权益");
             sender.sendMessage("§8  ├ §7/ws rights reset <玩家|all> §f- 重置权益发放状态");
             sender.sendMessage("§8  ├ §7/ws rights give <玩家> <名称> §f- 给予权益物品（不添加权益）");

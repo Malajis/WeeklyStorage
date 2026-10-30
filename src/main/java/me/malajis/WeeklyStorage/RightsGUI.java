@@ -48,10 +48,18 @@ public class RightsGUI implements Listener {
             }
             inv.setItem(4, empty);
         } else {
-            for (int i = 0; i < rights.size(); i++) {
-                String name = rights.get(i);
-                boolean isClaimed = claimed.contains(name);
-                Main.RightConfig config = plugin.getRightConfigs().get(name);
+            Map<String, Integer> totals = new LinkedHashMap<>();
+            for (String key : rights) {
+                totals.merge(Main.getBaseName(key), 1, Integer::sum);
+            }
+
+            Map<String, Integer> seen = new HashMap<>();
+            int shown = Math.min(rights.size(), size);
+            for (int i = 0; i < shown; i++) {
+                String instanceKey = rights.get(i);
+                String baseName = Main.getBaseName(instanceKey);
+                boolean isClaimed = claimed.contains(instanceKey);
+                Main.RightConfig config = plugin.getRightConfigs().get(baseName);
 
                 ItemStack displayItem;
                 if (config != null && !config.getItems().isEmpty()) {
@@ -60,12 +68,18 @@ public class RightsGUI implements Listener {
                     displayItem = new ItemStack(Material.PAPER);
                 }
 
+                int index = seen.merge(baseName, 1, Integer::sum);
+                int total = totals.getOrDefault(baseName, index);
+
                 ItemMeta meta = displayItem.getItemMeta();
                 if (meta != null) {
-                    meta.setDisplayName("§6" + name);
+                    meta.setDisplayName("§6" + baseName);
                     List<String> lore = new ArrayList<>(meta.hasLore() ? meta.getLore() : new ArrayList<>());
                     lore.add("");
                     lore.add("§7状态: " + (isClaimed ? "§a✓ 已领取" : "§e✦ 未领取 §7(点击领取)"));
+                    if (total > 1) {
+                        lore.add("§8第 " + index + " / " + total + " 份");
+                    }
                     if (config != null && !config.getCommands().isEmpty()) {
                         lore.add("§7包含命令: §f" + config.getCommands().size() + " 条");
                     }
@@ -74,7 +88,11 @@ public class RightsGUI implements Listener {
                 }
 
                 inv.setItem(i, displayItem);
-                slotMap.put(i, name);
+                slotMap.put(i, instanceKey);
+            }
+
+            if (rights.size() > size) {
+                player.sendMessage("§c权益数量过多，界面只显示前 " + size + " 份");
             }
         }
 
@@ -95,18 +113,18 @@ public class RightsGUI implements Listener {
         Map<Integer, String> slotMap = slotRights.get(player);
         if (slotMap == null) return;
 
-        String rightName = slotMap.get(slot);
-        if (rightName == null) return;
+        String instanceKey = slotMap.get(slot);
+        if (instanceKey == null) return;
 
         List<String> claimed = plugin.getPlayerClaimed(player.getName());
-        if (claimed.contains(rightName)) return;
+        if (claimed.contains(instanceKey)) return;
 
-        claimSingleRight(player, rightName);
+        claimSingleRight(player, instanceKey);
     }
 
-    private void claimSingleRight(Player player, String rightName) {
+    private void claimSingleRight(Player player, String instanceKey) {
         String playerName = player.getName();
-        Main.RightConfig config = plugin.getRightConfigs().get(rightName);
+        Main.RightConfig config = plugin.getRightConfigs().get(Main.getBaseName(instanceKey));
         if (config == null) return;
 
         for (ItemStack item : config.getItems()) {
@@ -116,7 +134,7 @@ public class RightsGUI implements Listener {
             Bukkit.dispatchCommand(Bukkit.getConsoleSender(), cmd.replace("{player}", playerName));
         }
 
-        plugin.markRightAsClaimed(playerName, rightName);
+        plugin.markRightAsClaimed(playerName, instanceKey);
         player.sendMessage(plugin.getMessage("rights-claim-success").replace("{count}", "1"));
         player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 1.0f, 1.0f);
 

@@ -28,6 +28,9 @@ import java.util.*;
  */
 public class Main extends JavaPlugin implements Listener {
 
+    /** 权益实例 key 的分隔符（如 "神奇的鞘翅#2" 表示同一权益的第 2 份） */
+    public static final String INSTANCE_SEPARATOR = "#";
+
     // ============================================================
     // 权益系统数据
     // ============================================================
@@ -135,6 +138,7 @@ public class Main extends JavaPlugin implements Listener {
         loadClaimedData();
         loadAllMementos();
         cleanupDeletedRights();
+        normalizeClaimedRights();
     }
 
     private void registerComponents() {
@@ -253,6 +257,10 @@ public class Main extends JavaPlugin implements Listener {
 
         YamlConfiguration config = YamlConfiguration.loadConfiguration(file);
         for (String name : config.getKeys(false)) {
+            if (name.contains(INSTANCE_SEPARATOR)) {
+                getLogger().warning("权益配置名称不能包含 # 符号，已跳过: " + name);
+                continue;
+            }
             try {
                 List<ItemStack> items = new ArrayList<>();
                 List<Map<?, ?>> itemList = config.getMapList(name + ".items");
@@ -336,7 +344,7 @@ public class Main extends JavaPlugin implements Listener {
         while (it.hasNext()) {
             Map.Entry<String, List<String>> entry = it.next();
             List<String> rights = entry.getValue();
-            if (rights.removeIf(name -> !rightConfigs.containsKey(name))) {
+            if (rights.removeIf(name -> !rightConfigs.containsKey(getBaseName(name)))) {
                 changed = true;
             }
             if (rights.isEmpty()) {
@@ -348,7 +356,7 @@ public class Main extends JavaPlugin implements Listener {
         while (claimedIt.hasNext()) {
             Map.Entry<String, List<String>> entry = claimedIt.next();
             List<String> claimed = entry.getValue();
-            if (claimed.removeIf(name -> !rightConfigs.containsKey(name))) {
+            if (claimed.removeIf(name -> !rightConfigs.containsKey(getBaseName(name)))) {
                 changed = true;
             }
             if (claimed.isEmpty()) {
@@ -360,6 +368,36 @@ public class Main extends JavaPlugin implements Listener {
             saveRightsData();
             saveClaimedData();
             getLogger().info("已清理不存在的权益记录");
+        }
+    }
+
+    /**
+     * 修复数据：已发放记录必须是拥有记录的子集。
+     * 防止手改配置文件或历史 Bug 造成“已发放了实际没有的权益”。
+     */
+    private void normalizeClaimedRights() {
+        boolean changed = false;
+
+        Iterator<Map.Entry<String, List<String>>> it = claimedRights.entrySet().iterator();
+        while (it.hasNext()) {
+            Map.Entry<String, List<String>> entry = it.next();
+            List<String> owned = playerRights.get(entry.getKey());
+            if (owned == null) {
+                it.remove();
+                changed = true;
+                continue;
+            }
+            if (entry.getValue().removeIf(key -> !owned.contains(key))) {
+                changed = true;
+            }
+            if (entry.getValue().isEmpty()) {
+                it.remove();
+            }
+        }
+
+        if (changed) {
+            saveClaimedData();
+            getLogger().info("已修复异常的权益发放记录");
         }
     }
 
@@ -468,6 +506,60 @@ public class Main extends JavaPlugin implements Listener {
     // 权益系统 - 核心业务逻辑
     // ============================================================
 
+    /**
+     * 取权益的基础名称：去掉 "#数字" 实例后缀。
+     * 例如 "神奇的鞘翅#2" -> "神奇的鞘翅"，"神奇的鞘翅" -> "神奇的鞘翅"。
+     */
+    public static String getBaseName(String name) {
+        if (name == null) return null;
+        int idx = name.lastIndexOf(INSTANCE_SEPARATOR);
+        if (idx <= 0 || idx == name.length() - 1) return name;
+        for (int i = idx + 1; i < name.length(); i++) {
+            if (!Character.isDigit(name.charAt(i))) return name;
+        }
+        return name.substring(0, idx);
+    }
+
+    /**
+     * 为玩家生成一个新的权益实例 key，每一份权益都是独立的 key。
+     * 例如 "神奇的鞘翅#1"、"神奇的鞘翅#2"。
+     */
+    public String createInstanceKey(String playerName, String baseName) {
+        Set<String> used = new HashSet<>(playerRights.getOrDefault(playerName, new ArrayList<>()));
+        used.addAll(claimedRights.getOrDefault(playerName, new ArrayList<>()));
+
+        String prefix = baseName + INSTANCE_SEPARATOR;
+        int next = 1;
+        for (String key : used) {
+            if (!key.startsWith(prefix)) continue;
+            String suffix = key.substring(prefix.length());
+            if (suffix.isEmpty()) continue;
+            boolean digits = true;
+            for (int i = 0; i < suffix.length(); i++) {
+                if (!Character.isDigit(suffix.charAt(i))) {
+                    digits = false;
+                    break;
+                }
+            }
+            if (!digits) continue;
+            try {
+                next = Math.max(next, Integer.parseInt(suffix) + 1);
+            } catch (NumberFormatException ignored) {
+                // 数字过长时忽略
+            }
+        }
+        return prefix + next;
+    }
+
+    /** 统计玩家某个权益（按基础名称）一共有几份 */
+    public int countRights(String playerName, String baseName) {
+        int count = 0;
+        for (String key : playerRights.getOrDefault(playerName, new ArrayList<>())) {
+            if (getBaseName(key).equals(baseName)) count++;
+        }
+        return count;
+    }
+
     public void checkAndClaimRights(Player player) {
         if (!rightsEnabled) return;
 
@@ -476,46 +568,44 @@ public class Main extends JavaPlugin implements Listener {
         List<String> claimed = claimedRights.getOrDefault(playerName, new ArrayList<>());
 
         List<String> toClaim = new ArrayList<>();
-        for (String name : owned) {
-            if (!claimed.contains(name)) toClaim.add(name);
+        for (String key : owned) {
+            if (!claimed.contains(key)) toClaim.add(key);
         }
 
         if (toClaim.isEmpty()) return;
 
-        for (String name : toClaim) {
-            RightConfig config = rightConfigs.get(name);
-            if (config != null) {
-                for (ItemStack item : config.getItems()) {
-                    addItemToInventory(player, item.clone());
-                }
-                for (String cmd : config.getCommands()) {
-                    Bukkit.dispatchCommand(Bukkit.getConsoleSender(), cmd.replace("{player}", playerName));
-                }
-                player.sendMessage(getMessage("rights-claimed-on-join").replace("{right}", name));
+        Map<String, Integer> granted = new LinkedHashMap<>();
+        for (String key : toClaim) {
+            String baseName = getBaseName(key);
+            RightConfig config = rightConfigs.get(baseName);
+            if (config == null) continue;
+
+            for (ItemStack item : config.getItems()) {
+                addItemToInventory(player, item.clone());
             }
+            for (String cmd : config.getCommands()) {
+                Bukkit.dispatchCommand(Bukkit.getConsoleSender(), cmd.replace("{player}", playerName));
+            }
+            granted.merge(baseName, 1, Integer::sum);
         }
 
-        claimedRights.merge(playerName, toClaim, (oldList, newList) -> {
-            List<String> merged = new ArrayList<>(oldList);
-            merged.addAll(newList);
-            return merged;
-        });
+        for (Map.Entry<String, Integer> entry : granted.entrySet()) {
+            String displayName = entry.getValue() > 1
+                    ? entry.getKey() + " ×" + entry.getValue()
+                    : entry.getKey();
+            player.sendMessage(getMessage("rights-claimed-on-join").replace("{right}", displayName));
+        }
+
+        claimedRights.computeIfAbsent(playerName, k -> new ArrayList<>()).addAll(toClaim);
         saveClaimedData();
     }
 
     public void grantRight(String playerName, String rightName) {
-        playerRights.compute(playerName, (k, v) -> {
-            List<String> rights = v != null ? v : new ArrayList<>();
-            if (!rights.contains(rightName)) rights.add(rightName);
-            return rights;
-        });
+        String instanceKey = createInstanceKey(playerName, rightName);
+        playerRights.computeIfAbsent(playerName, k -> new ArrayList<>()).add(instanceKey);
         saveRightsData();
 
-        claimedRights.compute(playerName, (k, v) -> {
-            List<String> claimed = v != null ? v : new ArrayList<>();
-            if (!claimed.contains(rightName)) claimed.add(rightName);
-            return claimed;
-        });
+        claimedRights.computeIfAbsent(playerName, k -> new ArrayList<>()).add(instanceKey);
         saveClaimedData();
 
         RightConfig config = rightConfigs.get(rightName);
@@ -531,11 +621,8 @@ public class Main extends JavaPlugin implements Listener {
     }
 
     public void addRight(String playerName, String rightName) {
-        playerRights.compute(playerName, (k, v) -> {
-            List<String> rights = v != null ? v : new ArrayList<>();
-            if (!rights.contains(rightName)) rights.add(rightName);
-            return rights;
-        });
+        String instanceKey = createInstanceKey(playerName, rightName);
+        playerRights.computeIfAbsent(playerName, k -> new ArrayList<>()).add(instanceKey);
         saveRightsData();
 
         Player player = Bukkit.getPlayerExact(playerName);
@@ -546,46 +633,72 @@ public class Main extends JavaPlugin implements Listener {
     }
 
     public void addRightAsClaimed(String playerName, String rightName) {
-        playerRights.compute(playerName, (k, v) -> {
-            List<String> rights = v != null ? v : new ArrayList<>();
-            if (!rights.contains(rightName)) rights.add(rightName);
-            return rights;
-        });
+        String instanceKey = createInstanceKey(playerName, rightName);
+        playerRights.computeIfAbsent(playerName, k -> new ArrayList<>()).add(instanceKey);
         saveRightsData();
 
-        claimedRights.compute(playerName, (k, v) -> {
-            List<String> claimed = v != null ? v : new ArrayList<>();
-            if (!claimed.contains(rightName)) claimed.add(rightName);
-            return claimed;
-        });
+        claimedRights.computeIfAbsent(playerName, k -> new ArrayList<>()).add(instanceKey);
         saveClaimedData();
     }
 
     public void markRightAsClaimed(String playerName, String rightName) {
-        claimedRights.compute(playerName, (k, v) -> {
-            List<String> claimed = v != null ? v : new ArrayList<>();
-            if (!claimed.contains(rightName)) claimed.add(rightName);
-            return claimed;
-        });
+        markRightsAsClaimed(playerName, Collections.singletonList(rightName));
+    }
+
+    /** 批量标记已发放，只写一次文件 */
+    public void markRightsAsClaimed(String playerName, Collection<String> rightKeys) {
+        if (rightKeys.isEmpty()) return;
+
+        List<String> claimed = claimedRights.computeIfAbsent(playerName, k -> new ArrayList<>());
+        for (String key : rightKeys) {
+            if (!claimed.contains(key)) claimed.add(key);
+        }
         saveClaimedData();
     }
 
-    public void removeRight(String playerName, String rightName) {
-        playerRights.computeIfPresent(playerName, (k, rights) -> {
-            rights.remove(rightName);
-            return rights.isEmpty() ? null : rights;
-        });
-        claimedRights.computeIfPresent(playerName, (k, claimed) -> {
-            claimed.remove(rightName);
-            return claimed.isEmpty() ? null : claimed;
-        });
+    /**
+     * 移除一份权益（rightName 为基础名称）。
+     * 优先移除没领取的那一份，避免删掉已领取的份后剩余份又能被重新领取。
+     */
+    public boolean removeRight(String playerName, String rightName) {
+        List<String> rights = playerRights.get(playerName);
+        if (rights == null || rights.isEmpty()) return false;
+
+        List<String> claimed = claimedRights.getOrDefault(playerName, new ArrayList<>());
+
+        String target = null;
+        for (String key : rights) {
+            if (getBaseName(key).equals(rightName) && !claimed.contains(key)) {
+                target = key;
+                break;
+            }
+        }
+        if (target == null) {
+            for (String key : rights) {
+                if (getBaseName(key).equals(rightName) || key.equals(rightName)) {
+                    target = key;
+                    break;
+                }
+            }
+        }
+        if (target == null) return false;
+
+        rights.remove(target);
+        if (rights.isEmpty()) playerRights.remove(playerName);
         saveRightsData();
-        saveClaimedData();
+
+        List<String> claimedList = claimedRights.get(playerName);
+        if (claimedList != null) {
+            claimedList.remove(target);
+            if (claimedList.isEmpty()) claimedRights.remove(playerName);
+            saveClaimedData();
+        }
 
         Player player = Bukkit.getPlayerExact(playerName);
         if (player != null && player.isOnline()) {
             player.sendMessage(getMessage("rights-removed-target").replace("{right}", rightName));
         }
+        return true;
     }
 
     public void removeAllRights(String playerName) {
@@ -630,6 +743,7 @@ public class Main extends JavaPlugin implements Listener {
         loadClaimedData();
         loadAllMementos();
         cleanupDeletedRights();
+        normalizeClaimedRights();
 
         if (mementoGUI != null) mementoGUI.reloadAllowedMaterials();
 

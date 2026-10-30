@@ -8,7 +8,9 @@ import org.bukkit.entity.Player;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * 命令自动补全
@@ -96,8 +98,11 @@ public class CommandTabCompleter implements TabCompleter {
                     if ("all".startsWith(args[3].toLowerCase())) {
                         completions.add("all");
                     }
-                    List<String> playerRights = plugin.getPlayerRights(playerName);
-                    for (String name : playerRights) {
+                    Set<String> names = new LinkedHashSet<>();
+                    for (String key : plugin.getPlayerRights(playerName)) {
+                        names.add(Main.getBaseName(key));
+                    }
+                    for (String name : names) {
                         if (name.toLowerCase().startsWith(args[3].toLowerCase())) {
                             completions.add(name);
                         }
